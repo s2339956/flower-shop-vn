@@ -1,4 +1,22 @@
 {
+  "R048": {
+    "src": "/images/social/work-r048-25e58fb04b3c.jpg",
+    "width": 900,
+    "height": 1200,
+    "source": "/images/gallery/2026/r048.webp"
+  },
+  "R049": {
+    "src": "/images/social/work-r049-5bd33ef6cb24.jpg",
+    "width": 675,
+    "height": 1200,
+    "source": "/images/gallery/2026/r049.webp"
+  },
+  "R050": {
+    "src": "/images/social/work-r050-dfbec27ef73b.jpg",
+    "width": 480,
+    "height": 854,
+    "source": "/images/gallery/2026/r050.webp"
+  },
   "R045": {
     "src": "/images/social/work-r045-e123a355d99f.jpg",
     "width": 675,

@@ -2208,3 +2208,22 @@ body.gallery-dialog-open {
     grid-template-columns: 1fr;
   }
 }
+
+/* 使用瀏覽器原生播放控制，直式影片在作品卡及獨立頁都保留完整畫面。 */
+.work-video {
+  margin: 1rem 0;
+}
+
+.work-video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 32rem;
+  object-fit: contain;
+  background: #111;
+}
+
+.work-video figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}

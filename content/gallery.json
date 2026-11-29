@@ -5,6 +5,71 @@
     "description": "查看紅色、粉白色、藍色玫瑰、繡球與綜合花束，從花色、花面及包裝比例挑選方向。",
     "works": [
       {
+        "id": "R048",
+        "title": "淡粉玫瑰・圓形層疊包裝",
+        "description": "淡粉色玫瑰形成圓形花面，搭配淡粉白色尖瓣層疊包裝，可參考柔和花色與包裝的層次。",
+        "kind": "作品照片",
+        "photos": [
+          {
+            "src": "/images/gallery/2026/r048.webp",
+            "full": "/images/gallery/2026/r048.webp",
+            "alt": "淡粉玫瑰・圓形層疊包裝",
+            "width": 963,
+            "height": 1284
+          }
+        ]
+      },
+      {
+        "id": "R049",
+        "title": "大型粉橘玫瑰・白色層疊包裝",
+        "description": "粉橘色玫瑰搭配白色層疊包裝與粉色緞帶，可參考大型圓形花面與明亮配色。",
+        "kind": "作品照片",
+        "photos": [
+          {
+            "src": "/images/gallery/2026/r049.webp",
+            "full": "/images/gallery/2026/r049.webp",
+            "alt": "大型粉橘玫瑰・白色層疊包裝",
+            "width": 720,
+            "height": 1280
+          }
+        ],
+        "videos": [
+          {
+            "src": "/videos/gallery/2026/r049-reference.mp4",
+            "type": "video/mp4",
+            "poster": "/images/gallery/2026/r049.webp",
+            "label": "R049 大型粉橘玫瑰・白色層疊包裝・動態參考",
+            "width": 720,
+            "height": 1280
+          }
+        ]
+      },
+      {
+        "id": "R050",
+        "title": "大型粉玫瑰・黑色層疊包裝",
+        "description": "粉色玫瑰搭配黑色尖角層疊包裝與粉色緞帶，可透過影片參考花面、包裝層次及整體呈現。",
+        "kind": "作品影片",
+        "photos": [
+          {
+            "src": "/images/gallery/2026/r050.webp",
+            "full": "/images/gallery/2026/r050.webp",
+            "alt": "大型粉玫瑰・黑色層疊包裝，影片畫面",
+            "width": 480,
+            "height": 854
+          }
+        ],
+        "videos": [
+          {
+            "src": "/videos/gallery/2026/r050-reference.mp4",
+            "type": "video/mp4",
+            "poster": "/images/gallery/2026/r050.webp",
+            "label": "R050 大型粉玫瑰・黑色層疊包裝・動態參考",
+            "width": 480,
+            "height": 854
+          }
+        ]
+      },
+      {
         "id": "R045",
         "title": "紅玫瑰與滿天星・白色包裝紅緞帶",
         "description": "紅色玫瑰搭配白色滿天星與尤加利葉，使用白色包裝及紅色緞帶，可參考紅白配色與花束的呈現。",

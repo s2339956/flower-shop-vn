@@ -112,6 +112,9 @@ for (const relativePath of [
 
 // 檢查完整資產引用與已審閱清單，防止原圖、WebP、分享圖或影片重新混入。
 const reviewedPhotos = new Set([
+  "/images/gallery/2026/r048.webp",
+  "/images/gallery/2026/r049.webp",
+  "/images/gallery/2026/r050.webp",
   "/images/gallery/2026/o001.webp",
   "/images/gallery/2026/o002.webp",
   "/images/gallery/2026/o003.webp",
@@ -238,13 +241,15 @@ for (const image of Object.values(workSocial)) {
   assert.ok(reviewedPhotos.has(image.source.split('?')[0]), '作品分享圖必須源自已審閱照片');
   reviewedPhotos.add(image.src);
 }
+// 影片只放行本次逐幀審閱後的兩個正式產物，不放行原始附件或整個目錄。
+const reviewedVideos = new Set(["/videos/gallery/2026/r049-reference.mp4", "/videos/gallery/2026/r050-reference.mp4"]);
 for (const filePath of pages) {
   const html = await readFile(filePath, "utf8");
   for (const match of html.matchAll(/(?:https:\/\/flower-shop-vn\.com)?(\/(?:images|videos)\/[^"\s<>]+)/g)) {
     // 圖片可帶內容版本參數；檔案存在與審閱清單仍以 pathname 驗證。
     const asset = new URL(match[1], SITE_URL).pathname;
     await access(path.join(ROOT, asset.slice(1)));
-    assert.ok(asset.startsWith("/images/favicon_io/") || reviewedPhotos.has(asset), `${filePath} 引用了尚未審閱的素材：${asset}`);
+    assert.ok(asset.startsWith("/images/favicon_io/") || reviewedPhotos.has(asset) || reviewedVideos.has(asset), `${filePath} 引用了尚未審閱的素材：${asset}`);
   }
 }
 const gallery = await readFile(path.join(ROOT, "gallery/index.html"), "utf8");

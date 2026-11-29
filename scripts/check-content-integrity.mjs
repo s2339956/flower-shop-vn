@@ -27,5 +27,29 @@ for (const [source, info] of Object.entries(manifest)) {
 const gallery = await readFile('gallery/index.html', 'utf8');
 const rendered = [...gallery.matchAll(/data-image-source="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(rendered.sort(), catalog.flatMap(g => g.works.flatMap(w => w.photos.map(p => p.src))).sort(), '列表圖片必須與單一資料來源一致');
+// 列表與獨立頁都要保留原生影片控制，且影片不得增加圖片燈箱的圖片數。
+let videoCount = 0;
+for (const work of catalog.flatMap(group => group.works)) {
+  for (const video of work.videos || []) {
+    videoCount++;
+    assert.match(video.src, /^\/videos\/gallery\/2026\/[a-z]\d{3}-reference\.mp4$/, '影片須使用本機作品媒體路徑');
+    assert.equal(video.type, 'video/mp4');
+    assert.ok(video.width > 0 && video.height > 0 && video.label, '影片須有尺寸與可讀標籤');
+    assert.ok(work.photos.some(photo => photo.src === video.poster), '影片封面必須屬於同件作品');
+    assert.ok((await readFile(video.src.slice(1))).length > 0, '影片檔案不得為空');
+    for (const html of [gallery, await readFile(`gallery/${work.id}/index.html`, 'utf8')]) {
+      const tags = [...html.matchAll(/<video\b([^>]*)>([\s\S]*?)<\/video>/g)].filter(match => match[2].includes(`src="${video.src}"`));
+      assert.equal(tags.length, 1, `${work.id} 的影片必須恰好渲染一次`);
+      const attrs = tags[0][1];
+      assert.match(attrs, /\bcontrols(?:\s|$)/);
+      assert.match(attrs, /\bplaysinline(?:\s|$)/);
+      assert.match(attrs, /\bpreload="none"/);
+      assert.ok(attrs.includes(`poster="${video.poster}"`) && attrs.includes(`aria-label="${video.label}"`), '影片封面與標籤須對應資料');
+      assert.doesNotMatch(attrs, /\bautoplay\b/);
+      assert.doesNotMatch(tags[0][0], /<img\b/);
+    }
+  }
+}
+assert.equal((gallery.match(/<video\b/g) || []).length, videoCount, '列表影片數必須與作品資料一致');
 assert.ok(!/河內頁負責|城市頁負責|交易請回服務頁/.test((await Promise.all(['cities/hanoi/index.html', 'cities/da-nang/index.html', 'cities/ho-chi-minh/index.html'].map(p => readFile(p, 'utf8')))).join('')), '不得保留內部規劃文案');
-console.log(`內容與圖片驗證通過：${workCodes.length} 款作品、${photoCount} 張作品圖、所有原始圖片 SHA 未變，衍生圖未放大。`);
+console.log(`內容與圖片驗證通過：${workCodes.length} 款作品、${photoCount} 張作品圖、${videoCount} 部影片、所有原始圖片 SHA 未變，衍生圖未放大。`);
