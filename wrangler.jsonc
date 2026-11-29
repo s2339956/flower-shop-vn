@@ -1,6 +1,7 @@
 {
-  // 沿用既有 Worker 名稱；只發布建置後的靜態產物，不變更網域或帳號權限。
+  // 沿用既有名稱、網域及相容日期；只有兩部作品影片由 Worker 處理 Range。
   "name": "flower-shop-vn",
+  "main": "./worker.mjs",
   "compatibility_date": "2026-09-30",
   "build": {
     // 圖片衍生檔已納入版本控制，雲端建置不需要額外安裝 Pillow。
@@ -8,6 +9,11 @@
   },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/videos/gallery/2026/r049-reference.mp4",
+      "/videos/gallery/2026/r050-reference.mp4"
+    ],
     "not_found_handling": "404-page"
   }
 }
