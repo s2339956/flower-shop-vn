@@ -409,6 +409,25 @@ try {
     await early.close();
   }
   findings.push('延遲腳本前後提示位置穩定，撤回與已拒絕回訪只清除本站 GA Cookie');
+  // 舊瀏覽器也要先篩選再載入影片封面，回到玫瑰後才啟用。
+  const legacy = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  await legacy.addInitScript(() => { delete window.IntersectionObserver; });
+  const legacyImages = [];
+  await legacy.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith('/images/responsive/')) legacyImages.push(url.pathname);
+    return url.origin === new URL(base).origin && route.request().method() === 'GET' ? route.continue() : route.abort();
+  });
+  const plain = await legacy.newPage();
+  await plain.goto(standRoute);
+  await plain.locator('#work-O001 img').evaluate(img => img.decode());
+  assert.ok(legacyImages.length && legacyImages.every(path => /\/o\d{3}-/.test(path)), '無觀察器也不應載入玫瑰封面');
+  await plain.locator('[data-gallery-filter="roses"]').click();
+  assert.ok(await plain.locator('video[data-poster]').evaluateAll(list => list.length === 2
+    && list.every(v => v.getAttribute('poster') === v.dataset.poster)));
+  await legacy.close();
+  findings.push('無觀察器時，玫瑰影片封面在切回對應分類後載入');
+
   const noJS = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const fallback = await noJS.newPage();
   await fallback.goto(base + '/gallery/');

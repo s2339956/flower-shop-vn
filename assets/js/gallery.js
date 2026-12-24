@@ -15,8 +15,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }, { rootMargin });
     posters.forEach(video => observer.observe(video));
-  } else {
-    posters.forEach(video => { video.poster = video.dataset.poster; });
   }
 
   const sections = [...document.querySelectorAll(".portfolio-section[id]")];
@@ -134,6 +132,14 @@ document.addEventListener("DOMContentLoaded", () => {
       clearButton.hidden = !activeWorkId && !activeSearch && activeFilter === "all";
       clearButton.textContent = activeWorkId ? "查看全部作品" : "清除篩選";
     }
+    // 不支援觀察器時，等篩選結果確定才載入可見作品的影片封面。
+    if (!("IntersectionObserver" in window)) {
+      for (const video of posters) {
+        if (!video.closest("[hidden]") && video.getAttribute("poster") !== video.dataset.poster) {
+          video.poster = video.dataset.poster;
+        }
+      }
+    }
     updateFilterButtons();
     setStatus(visibleCount);
   };
@@ -236,9 +242,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }, { rootMargin: window.matchMedia("(max-width: 640px)").matches ? "192px 0px" : "320px 0px" }) : null;
     for (const preview of previews) {
       const image = preview.nextElementSibling;
-      image.loading = "eager";
-      if (observer) observer.observe(image);
-      else loadPhoto(image);
+      if (observer) {
+        image.loading = "eager";
+        observer.observe(image);
+      } else {
+        loadPhoto(image);
+      }
     }
   }
 
