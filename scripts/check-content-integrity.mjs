@@ -44,7 +44,11 @@ for (const work of catalog.flatMap(group => group.works)) {
       assert.match(attrs, /\bcontrols(?:\s|$)/);
       assert.match(attrs, /\bplaysinline(?:\s|$)/);
       assert.match(attrs, /\bpreload="none"/);
-      assert.ok(attrs.includes(`poster="${video.poster}"`) && attrs.includes(`aria-label="${video.label}"`), '影片封面與標籤須對應資料');
+      const poster = attrs.match(/\bposter="([^"]+)"/)?.[1];
+      // 有衍生圖的影片使用同一作品的候選封面，無衍生圖時回退至原封面。
+      const allowedPosters = manifest[video.poster]
+        ? manifest[video.poster].variants.map(image => image.src) : [video.poster];
+      assert.ok(allowedPosters.includes(poster) && attrs.includes(`aria-label="${video.label}"`), '影片封面與標籤須對應資料');
       assert.doesNotMatch(attrs, /\bautoplay\b/);
       assert.doesNotMatch(tags[0][0], /<img\b/);
     }

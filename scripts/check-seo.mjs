@@ -125,6 +125,7 @@ const reviewedPhotos = new Set([
   "/images/gallery/2026/o008.webp",
   "/images/gallery/2026/o009.webp",
   "/images/gallery/2026/r047.webp",
+  "/images/gallery/2026/r047-angle-2.webp",
   "/images/gallery/2026/r046.webp",
   "/images/gallery/2026/r045.webp",
   "/images/IMG_0980.JPG", "/images/IMG_0980.webp",
