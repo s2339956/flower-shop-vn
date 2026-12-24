@@ -539,7 +539,13 @@ document.addEventListener("DOMContentLoaded", () => {
       ".price-card",
       ".case-card"
     ].join(",")
-  )].filter((target) => !target.closest?.(".hero, .page-hero"));
+  )].filter(target => {
+    if (target.closest(".hero, .page-hero")) return false;
+    // 主腳本較晚到達時，首屏已露出的作品不要再被透明動畫藏起來。
+    if (!target.matches(".portfolio-work")) return true;
+    const rect = target.getBoundingClientRect();
+    return rect.bottom <= 0 || rect.top >= window.innerHeight;
+  });
 
   if ("IntersectionObserver" in window) {
     // 同意提示會把首排作品往下推，卡片一進入畫面就淡入，避免高卡片一直透明。

@@ -136,6 +136,10 @@ try {
     await page.setViewportSize({ width, height });
     // 一般動畫下，卡片即使有尺寸也可能仍是透明的，需同時驗證首排已淡入。
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await go('/gallery/R048/');
+    assert.ok(await page.locator('.work-detail .portfolio-work').evaluate(el =>
+      el.getBoundingClientRect().top < innerHeight && getComputedStyle(el).opacity === '1'
+    ), '首屏已露出的作品不可被進場動畫藏起來');
     await go('/gallery/');
     await expectConsent();
     await page.waitForFunction(() => [...document.querySelectorAll('.portfolio-work')].slice(0, 2)
