@@ -66,17 +66,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeFilter = "all";
   let activeSearch = "";
   let activeWorkId = "";
-  let clearButton = controls?.querySelector("[data-gallery-clear]") || null;
-
-  // 控制列由頁面模板提供；清除按鈕則在需要時以 DOM 建立，避免把使用者輸入拼進 HTML。
-  if (searchInput && controls && !clearButton) {
-    clearButton = document.createElement("button");
-    clearButton.type = "button";
-    clearButton.className = "gallery-clear button button-secondary";
-    clearButton.dataset.galleryClear = "";
-    clearButton.textContent = "清除篩選";
-    controls.append(clearButton);
-  }
+  // 清除按鈕由模板提供，讓直接進入花架分類時能在腳本就緒前保留相同高度。
+  const clearButton = controls?.querySelector("[data-gallery-clear]");
 
   const setStatus = (visibleCount) => {
     if (!status) return;
@@ -223,6 +214,33 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("hashchange", () => syncFromLocation(true));
   window.addEventListener("popstate", () => syncFromLocation(true));
   syncFromLocation(true);
+
+  // 花架只提前載入靠近畫面的清晰圖。內嵌小圖不用額外連線，先解碼以支援快速跳捲。
+  const previews = document.querySelectorAll('.stand-preview source');
+  if (previews.length && window.matchMedia(previews[0].media).matches) {
+    const loadPhoto = (image) => {
+      const preview = image.previousElementSibling;
+      if (!preview) return;
+      // 切換來源時留著同款底圖，即使載入失敗也不會顯示空白。
+      image.style.background = `url("${preview.srcset}") center/contain no-repeat`;
+      image.addEventListener("load", () => { image.style.background = ""; }, { once: true });
+      image.addEventListener("error", () => { image.srcset = preview.srcset; }, { once: true });
+      preview.remove();
+    };
+    const observer = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        loadPhoto(entry.target);
+      }
+    }, { rootMargin: window.matchMedia("(max-width: 640px)").matches ? "192px 0px" : "320px 0px" }) : null;
+    for (const preview of previews) {
+      const image = preview.nextElementSibling;
+      image.loading = "eager";
+      if (observer) observer.observe(image);
+      else loadPhoto(image);
+    }
+  }
 
   // 沒有原生 dialog 時保留原本的圖片連結，讓漸進增強不影響基本瀏覽。
   const dialog = document.createElement("dialog");

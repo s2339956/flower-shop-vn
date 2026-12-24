@@ -19,6 +19,8 @@ pick_ids = {code for directory in ('services', 'cities')
             for code in codes.split()}
 # 聯絡頁獨立使用 F002，即使日後精選卡換款，也要保留其預覽。
 pick_ids.add('F002')
+# 花架快速捲動時需要逐款預覽，與精選卡共用同款圖片，不另列作品編號。
+pick_ids.update(work['id'] for group in catalog if group['id'] == 'opening-stands' for work in group['works'])
 picks = {work['photos'][0]['src'] for group in catalog for work in group['works'] if work['id'] in pick_ids}
 manifest = {}
 for source in sorted((ROOT / 'images').rglob('*')):

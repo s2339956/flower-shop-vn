@@ -252,12 +252,39 @@ try {
   const standRoute = new URL('/gallery/#opening-stands', base).href;
   const stands = page.locator('#opening-stands .case-card-body .button');
   const standCount = catalog.find(group => group.id === 'opening-stands').works.length;
+  // 從目標分類直接進站及重整時，玫瑰不可先下載。以實際請求核對，避免只看 DOM。
+  const assertStandImages = async () => {
+    await page.waitForFunction(() => {
+      const photos = [...document.querySelectorAll('#opening-stands .stand-preview img')];
+      return photos.length && photos.every(img => img.complete && img.naturalWidth > 0);
+    });
+    const paths = await page.evaluate(() => performance.getEntriesByType('resource')
+      .map(r => new URL(r.name).pathname).filter(path => path.startsWith('/images/responsive/')));
+    assert.ok(paths.length > 0 && paths.every(path => /\/o\d{3}-/.test(path)), `花架混入其他圖片：${paths}`);
+    assert.equal(new Set(paths).size, paths.length, '不可重複下載花架縮圖');
+    const last = page.locator('#opening-stands .stand-preview img').last();
+    assert.ok(await last.evaluate(img => img.currentSrc.startsWith('data:image/webp')), '遠端花架只需同款預覽');
+  };
   await go('/gallery/#opening-stands');
+  await assertStandImages();
   assert.ok(!(await stands.first().getAttribute('href')).includes('via='));
   await go('/services/opening-stand-vietnam/');
   await page.locator('main a[href$="#opening-stands"]').click();
   await page.waitForURL(standRoute);
   await page.reload();
+  await assertStandImages();
+  // 模擬清晰圖取得失敗，確認最後一款仍可查看同款小圖及原生詢價入口。
+  const lastStand = page.locator('#opening-stands .stand-preview img').last();
+  const lastUrl = await lastStand.evaluate(img => img.currentSrc);
+  const standPattern = '**/images/responsive/' + catalog.find(group => group.id === 'opening-stands').works.at(-1).id.toLowerCase() + '-*.webp';
+  await page.route(standPattern, route => route.abort());
+  await lastStand.evaluate(img => img.scrollIntoView({block:'center',behavior:'instant'}));
+  await page.waitForFunction(([img, src]) => !img.previousElementSibling && img.complete && img.naturalWidth > 0 && img.currentSrc === src, [await lastStand.elementHandle(), lastUrl]);
+  await page.unroute(standPattern);
+  await page.locator('[data-work-search]').fill('O007');
+  assert.equal(await page.locator('.portfolio-work:visible').count(), 1);
+  await page.locator('[data-work-search]').fill('');
+  findings.push('開幕花架按距離載圖、無多餘玫瑰請求、失敗備援及搜尋正常');
   assert.equal(await stands.count(), standCount);
   for (const link of await stands.all()) assert.match(await link.getAttribute('href'), /&via=opening#inquiry$/);
   await stands.first().click();

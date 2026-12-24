@@ -52,6 +52,9 @@ export function placeConsent(html, route) {
 // 原始 URL 留在 data-image-source；重跑建置仍從原圖取得候選圖，不連續壓縮。
 export function responsiveImages(html, route) {
   let preload = '';
+  // 一般總覽及開幕分類共用相同卡片尺寸，候選圖各自由第一張作品產生。
+  const firstStand = route === '/gallery/' && catalog.find(g => g.id === 'opening-stands').works[0].photos[0].src;
+  let standSrcset = '';
   const result = html.replace(/<picture>\s*<source[^>]+>\s*(<img[^>]+>)\s*<\/picture>/g, '$1').replace(/<img\b([^>]+)>/g, (tag, attrs) => {
     const fields = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
     let source = fields['data-image-source'] || fields.src;
@@ -74,11 +77,12 @@ export function responsiveImages(html, route) {
       : route === '/gallery/'
       ? '(max-width: 374px) calc(100vw - 32px), (max-width: 640px) calc((100vw - 44px) / 2), (max-width: 980px) calc((100vw - 56px) / 2), 380px'
       : route === '/' ? '(max-width: 640px) 70vw, (max-width: 980px) 45vw, 380px' : '(max-width: 640px) calc(100vw - 32px), (max-width: 980px) 60vw, 560px';
+    if (source === firstStand) standSrcset = fields.srcset;
     fields.width = info.width;
     fields.height = info.height;
     // 總覽的 JSON-LD 較長，讓瀏覽器提早得知首圖，沿用完全相同的選圖條件。
     if (route === '/gallery/' && fields.fetchpriority === 'high' && !preload) {
-      preload = `  <link rel="preload" as="image" imagesrcset="${fields.srcset}" imagesizes="${fields.sizes}" fetchpriority="high">\n`;
+      preload = `  <link rel="preload" as="image" imagesrcset="${fields.srcset}" imagesizes="${fields.sizes}" fetchpriority="high" media="not all">\n`;
     }
     // 直接開啟聯絡頁的預載與實際主圖使用相同候選，避免重複下載。
     if (route === '/contact/' && source === '/images/gallery/2026/f002.webp') {
@@ -95,13 +99,25 @@ export function responsiveImages(html, route) {
       `<source data-inquiry-preview media="(scripting: enabled)" srcset="data:image/webp;base64,${preview}">`);
   }
   if (route !== '/gallery/') return result;
-  return result.replace(/^  <link rel="preload" as="image" imagesrcset="[^"]+" imagesizes="[^"]+" fetchpriority="high">\n/gm, '')
-    .replace('  <script type="application/ld+json">', preload + '$&');
+  if (!preload || !standSrcset) throw new Error('作品總覽缺少預載首圖。');
+  preload = preload.replace(' media="not all"', ` media="not all" data-stand-srcset="${standSrcset}"`);
+  return result.replace(/^  <link rel="preload" as="image" imagesrcset="[^"]+"[^>]*>\n/gm, '')
+    .replace('  <style data-opening-start', preload + '$&');
 }
 
 export function renderCatalog(groups = catalog, detail = false) {
   return groups.map(group => `<section class="section-tight portfolio-section" id="${group.id}" aria-labelledby="${group.id}-title"><div class="container">${detail ? `<h2 class="sr-only" id="${group.id}-title">作品照片</h2>` : `<div class="section-heading"><h2 id="${group.id}-title">${escape(group.name)}</h2><p>${escape(group.description)}</p></div>`}<div class="case-gallery-grid">${group.works.map((work, index) => {
-    const photo = (image, first) => `<a href="${escape(image.full)}" target="_blank" rel="noopener" aria-label="放大作品 ${work.id}：${escape(image.alt)}"><img src="${escape(image.src)}" alt="${escape(image.alt)}" width="${image.width}" height="${image.height}" loading="${first && (detail || (group.id === 'roses' && index === 0)) ? 'eager' : 'lazy'}" decoding="async"${first && (detail || (group.id === 'roses' && index === 0)) ? ' fetchpriority="high"' : ''}></a>`;
+    const photo = (image, first) => {
+      // 總覽首圖由頁首依入口決定是否預載。原生 lazy 讓隱藏分類不會搶先下載。
+      let content = `<img src="${escape(image.src)}" alt="${escape(image.alt)}" width="${image.width}" height="${image.height}" loading="${first && detail ? 'eager' : 'lazy'}" decoding="async"${first && (detail || (group.id === 'roses' && index === 0)) ? ' fetchpriority="high"' : ''}>`;
+      if (!detail && first && group.id === 'opening-stands') {
+        const preview = images[image.src]?.pickPreview;
+        if (!preview) throw new Error(`${work.id} 缺少花架預覽，請重新產生圖片清單。`);
+        // 不支援 scripting 或關閉腳本時，直接使用 img 的原生響應式圖片。
+        content = `<picture class="stand-preview"><source media="(scripting: enabled)" srcset="data:image/webp;base64,${preview}">${content}</picture>`;
+      }
+      return `<a href="${escape(image.full)}" target="_blank" rel="noopener" aria-label="放大作品 ${work.id}：${escape(image.alt)}">${content}</a>`;
+    };
     // 影片是獨立補充，不包進照片連結，避免被既有圖片燈箱當成圖片。
     const videos = (work.videos || []).map(video => {
       // 重用同款照片的候選。獨立頁可顯示較寬的影片，使用最大衍生圖。
@@ -181,7 +197,7 @@ export function normalizeCatalog(html) {
   const blocks = [...html.matchAll(/<section class="section-tight portfolio-section"[\s\S]*?<\/section>/g)];
   if (blocks.length !== catalog.length) throw new Error('作品區塊數量不符，停止覆寫。');
   let result = html.slice(0, blocks[0].index) + renderCatalog() + html.slice(blocks.at(-1).index + blocks.at(-1)[0].length);
-  result = result.replace(/<div class="container" data-gallery-controls(?: hidden)?>[\s\S]*?<p data-gallery-status[^>]*>[\s\S]*?<\/p><\/div>/, galleryControls());
+  result = result.replace(/<div class="container" data-gallery-controls(?: hidden)?>[\s\S]*?<p data-gallery-status[^>]*>[\s\S]*?<\/p>(?:<button [^>]*data-gallery-clear[^>]*>[^<]*<\/button>)?<\/div>/, galleryControls());
   result = result.replace(/<nav class="button-row" aria-label="作品分類">[\s\S]*?<\/nav>/, '');
   return result.replace(/[ \t]+\n/g, '\n').replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/, (_, json) => {
     const schema = JSON.parse(json);
@@ -192,7 +208,7 @@ export function normalizeCatalog(html) {
 }
 
 export function galleryControls() {
-  return `<div class="container" data-gallery-controls><nav class="gallery-filters" aria-label="作品分類"><a href="/gallery/" role="button" data-gallery-filter="all" aria-pressed="true">全部作品 · ${workCodes.length}</a>${catalog.map(g => `<a href="#${g.id}" role="button" data-gallery-filter="${g.id}" aria-pressed="false">${escape(g.name)} · ${g.works.length}</a>`).join('')}</nav><div data-gallery-search hidden><label for="work-search">搜尋作品編號、花色或名稱</label><input id="work-search" type="search" data-work-search placeholder="例如 R040、粉色、玫瑰" autocomplete="off"></div><p data-gallery-status hidden role="status" aria-live="polite">目前顯示 ${workCodes.length} 款作品。</p></div>`;
+  return `<div class="container" data-gallery-controls><nav class="gallery-filters" aria-label="作品分類"><a href="/gallery/" role="button" data-gallery-filter="all" aria-pressed="true">全部作品 · ${workCodes.length}</a>${catalog.map(g => `<a href="#${g.id}" role="button" data-gallery-filter="${g.id}" aria-pressed="false">${escape(g.name)} · ${g.works.length}</a>`).join('')}</nav><div data-gallery-search hidden><label for="work-search">搜尋作品編號、花色或名稱</label><input id="work-search" type="search" data-work-search placeholder="例如 R040、粉色、玫瑰" autocomplete="off"></div><p data-gallery-status hidden role="status" aria-live="polite">目前顯示 ${workCodes.length} 款作品。</p><button type="button" class="gallery-clear button button-secondary" data-gallery-clear hidden>清除篩選</button></div>`;
 }
 
 export function normalizeMetadata(html, route) {

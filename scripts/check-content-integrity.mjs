@@ -33,6 +33,23 @@ for (const attr of ['srcset', 'sizes']) {
   const value = firstPhoto.match(new RegExp(` ${attr}="([^"]+)"`))?.[1];
   assert.ok(value && preload[0][0].includes(`image${attr}="${value}"`), `預載的 ${attr} 必須與首圖相同`);
 }
+// 分類入口只能啟用同一個預載，且花架首圖、縮圖和每張內嵌預覽都需對應自己的原作。
+const stands = catalog.find(group => group.id === 'opening-stands').works;
+assert.match(preload[0][0], /media="not all"/, '初始化前不能無條件預載玫瑰');
+assert.match(firstPhoto, /loading="lazy"/, '隱藏時不可提前要求玫瑰首圖');
+for (const [index, work] of stands.entries()) {
+  const photo = work.photos[0];
+  const card = gallery.split(`id="work-${work.id}"`)[1]?.split('</article>')[0];
+  const preview = manifest[photo.src].pickPreview;
+  assert.ok(preview && card?.includes(`srcset="data:image/webp;base64,${preview}"`), `${work.id} 缺少同款花架小圖`);
+  const img = card.match(/<img [^>]*>/)?.[0];
+  assert.ok(img?.includes(`data-image-source="${photo.src}"`), `${work.id} 花架原圖錯誤`);
+  if (index === 0) {
+    const set = img.match(/ srcset="([^"]+)"/)[1];
+    const sizes = img.match(/ sizes="([^"]+)"/)[1];
+    assert.ok(preload[0][0].includes(`data-stand-srcset="${set}"`) && preload[0][0].includes(`imagesizes="${sizes}"`), '花架預載候選須符合實際首圖');
+  }
+}
 const rendered = [...gallery.matchAll(/data-image-source="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(rendered.sort(), catalog.flatMap(g => g.works.flatMap(w => w.photos.map(p => p.src))).sort(), '列表圖片必須與單一資料來源一致');
 // 列表與獨立頁都要保留原生影片控制，且影片不得增加圖片燈箱的圖片數。
