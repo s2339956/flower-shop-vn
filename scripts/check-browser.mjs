@@ -134,8 +134,14 @@ try {
   // 以實際可見範圍驗證手機動線，避免只檢查元素存在卻仍要捲動。
   for (const [width, height] of [[375, 812], [390, 844]]) {
     await page.setViewportSize({ width, height });
+    // 一般動畫下，卡片即使有尺寸也可能仍是透明的，需同時驗證首排已淡入。
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await go('/gallery/');
     await expectConsent();
+    await page.waitForFunction(() => [...document.querySelectorAll('.portfolio-work')].slice(0, 2)
+      .every(card => getComputedStyle(card).opacity === '1' && card.querySelector('img').naturalWidth > 0),
+      null, { timeout: 5000 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const first = page.locator('.portfolio-work').first();
     const photo = await first.locator('img').first().boundingBox();
     assert.ok(photo && photo.y + 100 <= height, `${width}px 首屏應露出至少 100px 作品照`);

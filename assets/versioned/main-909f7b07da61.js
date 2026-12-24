@@ -524,6 +524,8 @@ document.addEventListener("DOMContentLoaded", () => {
   )].filter((target) => !target.closest?.(".hero, .page-hero"));
 
   if ("IntersectionObserver" in window) {
+    // 同意提示會把首排作品往下推，卡片一進入畫面就淡入，避免高卡片一直透明。
+    const galleryWithConsent = document.querySelector("[data-gallery-controls]") && document.querySelector(".analytics-consent:not([hidden])");
     const revealObserver = new IntersectionObserver(
       (entries, observer) => {
         entries.forEach((entry) => {
@@ -532,7 +534,7 @@ document.addEventListener("DOMContentLoaded", () => {
           observer.unobserve(entry.target);
         });
       },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" }
+      galleryWithConsent ? { threshold: 0 } : { threshold: 0.12, rootMargin: "0px 0px -8% 0px" }
     );
 
     revealTargets.forEach((target, index) => {
