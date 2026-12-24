@@ -68,7 +68,10 @@ export function responsiveImages(html, route) {
     // 大量作品卡僅輸出會用到的候選寬度，避免每張卡重複七組 URL 膨脹 HTML。
     const candidates = route === '/gallery/' ? info.variants.filter(v => [360, 640, 960, 1280].includes(v.width) || v === info.variants.at(-1)) : info.variants;
     fields.srcset = candidates.map(v => `${v.src} ${v.width}w`).join(', ');
-    fields.sizes = route === '/gallery/'
+    // 精選卡實際只有頁寬的四分之一或一半，支援 auto 的瀏覽器可直接採用排版寬度。
+    fields.sizes = fields.class === 'pick-photo'
+      ? 'auto, (max-width: 374px) 100vw, (max-width: 1024px) 50vw, 280px'
+      : route === '/gallery/'
       ? '(max-width: 374px) calc(100vw - 32px), (max-width: 640px) calc((100vw - 44px) / 2), (max-width: 980px) calc((100vw - 56px) / 2), 380px'
       : route === '/' ? '(max-width: 640px) 70vw, (max-width: 980px) 45vw, 380px' : '(max-width: 640px) calc(100vw - 32px), (max-width: 980px) 60vw, 560px';
     fields.width = info.width;
@@ -109,6 +112,26 @@ export function renderCatalog(groups = catalog, detail = false) {
     const actions = `<div class="button-row"><a class="button button-secondary" href="/contact/?work=${work.id}#inquiry">用 ${work.id} 詢價</a><a class="work-permalink" href="/gallery/${work.id}/">作品連結</a></div>`;
     return `<article class="case-card portfolio-work" id="work-${work.id}">${photo(work.photos[0], true)}<div class="case-card-body"><span class="case-category">${escape(work.kind)}</span><p class="work-code">作品 ${work.id}</p><h3>${escape(work.title)}</h3><p>${escape(work.description)}</p>${work.photos.length > 1 ? `<details class="work-angles"><summary>查看另一角度照片</summary>${work.photos.slice(1).map(p => photo(p, false)).join('')}</details>` : ''}${detail ? videos + actions : actions + videos}</div></article>`;
   }).join('\n')}</div></div></section>`).join('\n');
+}
+
+// 入口頁只維護選款順序，名稱、照片與編號一律從作品集取用，避免另存一套商品資料。
+export function renderWorkPicks(html) {
+  return html.replace(/(<div class="case-gallery-grid" data-work-picks="([^"]*)">)[\s\S]*?<!-- end-work-picks -->/g, (_, start, codes) => {
+    const ids = codes.trim().split(/\s+/);
+    if (new Set(ids).size !== ids.length) throw new Error(`精選作品編號重複：${codes}`);
+    const works = catalog.flatMap(group => group.works);
+    const cards = ids.map(id => {
+      const work = works.find(item => item.id === id);
+      const photo = work?.photos[0];
+      if (!photo || !images[photo.src]) throw new Error(`找不到精選作品或縮圖：${id}`);
+      const title = escape(work.title.split('・')[0]);
+      return `<article class="case-card portfolio-work">
+          <a href="/gallery/${id}/" aria-label="查看 ${id} ${title}"><img src="${escape(photo.src)}" class="pick-photo" alt="${escape(photo.alt)}" loading="lazy" decoding="async" fetchpriority="low"></a>
+          <div class="case-card-body"><h3>${title}</h3><a class="button button-secondary" href="/contact/?work=${id}#inquiry">用 ${id} 詢價</a></div>
+        </article>`;
+    });
+    return start + '\n        ' + cards.join('\n        ') + '\n        </div><!-- end-work-picks -->';
+  });
 }
 
 export function normalizeCatalog(html) {

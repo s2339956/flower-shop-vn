@@ -1187,6 +1187,46 @@ body.gallery-dialog-open {
   gap: 1.15rem;
 }
 
+/* 服務與城市頁沿用作品集的手機雙欄與小螢幕單欄，桌機一列看完四款。 */
+@media (min-width: 1025px) {
+  [data-work-picks] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+#work-picks {
+  scroll-margin-top: 6rem;
+}
+
+#work-picks h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 4vw, 2.3rem);
+}
+
+#work-picks p {
+  margin: 0 0 1.2rem;
+  color: var(--muted);
+}
+
+[data-work-picks] article {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-work-picks] .case-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+[data-work-picks] .case-card-body .button {
+  margin-top: auto;
+  min-height: 44px;
+}
+
 .case-card > a,
 .case-media-frame {
   display: block;
@@ -2293,6 +2333,15 @@ body > .analytics-consent {
 }
 
 @media (max-width: 374px) {
+  /* 保留首頁三格摘要，窄螢幕也讓起價完整落在卡片內。 */
+  .metric {
+    padding-inline: 0.25rem;
+  }
+
+  .metric strong {
+    font-size: 1rem;
+  }
+
   .case-gallery-grid {
     grid-template-columns: 1fr;
   }

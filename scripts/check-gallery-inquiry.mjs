@@ -43,3 +43,23 @@ for (const work of [...codes, "", "M999", "<script>alert(1)</script>"]) {
   }
 }
 console.log(`作品詢價檢查通過：${codes.length} 款編號與連結正確帶入，空白、未知及惡意參數均忽略。`);
+
+// 精選照片和詢價按鈕必須指向同款，避免調整順序後送出別款編號。
+const catalog = JSON.parse(await readFile(new URL("../content/gallery.json", import.meta.url), "utf8"));
+const photos = new Map(catalog.flatMap(group => group.works.map(work => [work.id, work.photos[0].src])));
+for (const page of ["services/birthday-flowers-vietnam", "services/wedding-flowers-vietnam", "cities", "cities/ho-chi-minh", "cities/hanoi", "cities/da-nang"]) {
+  const html = await readFile(new URL(`../${page}/index.html`, import.meta.url), "utf8");
+  assert.match(html, /href="#work-picks"/, page);
+  const section = html.match(/id="work-picks"[\s\S]*?<\/section>/)?.[0];
+  const picks = section?.match(/data-work-picks="([^"]+)"/)?.[1].split(/\s+/);
+  assert.ok(picks?.length && new Set(picks).size === picks.length, page);
+  const cards = [...section.matchAll(/<article\b[\s\S]*?<\/article>/g)];
+  assert.equal(cards.length, picks.length, page);
+  for (const [index, id] of picks.entries()) {
+    const card = cards[index][0];
+    assert.ok(codes.includes(id) && card.includes(`href="/gallery/${id}/"`), page);
+    assert.ok(card.includes(`data-image-source="${photos.get(id)}"`), id);
+    assert.ok(card.includes(`href="/contact/?work=${id}#inquiry">用 ${id} 詢價</a>`), id);
+  }
+}
+console.log("生日、婚禮與城市頁的精選照片、作品連結及詢價編號一致。");

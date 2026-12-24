@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { siteHeader, placeConsent, normalizeCatalog, responsiveImages, normalizeMetadata, workCodes, catalog, renderCatalog } from "./site-components.mjs";
+import { siteHeader, placeConsent, normalizeCatalog, renderWorkPicks, responsiveImages, normalizeMetadata, workCodes, catalog, renderCatalog } from "./site-components.mjs";
 
 const SITE_URL = "https://flower-shop-vn.com";
 const ROOT = process.cwd();
@@ -560,7 +560,7 @@ async function main() {
     if (PAGE_DATES[route]) content = content.replace(/(<p class="updated-at">)最後更新：[^<]+/, `$1最後更新：${PAGE_DATES[route]}`);
     // body 與詢價 textarea 共用作品白名單，新增作品時兩處都必須同步。
     if (route === "/contact/") content = content.replace(/data-work-codes="[^"]*"/g, `data-work-codes="${workCodes.join(",")}"`);
-    content = normalizeMetadata(responsiveImages(content, route), route);
+    content = normalizeMetadata(responsiveImages(renderWorkPicks(content), route), route);
     const normalized = normalizeSiteShell(content, route);
     if (
       normalizeSiteShell(normalized, route) !== normalized
