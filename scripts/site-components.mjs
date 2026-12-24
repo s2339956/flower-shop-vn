@@ -80,9 +80,20 @@ export function responsiveImages(html, route) {
     if (route === '/gallery/' && fields.fetchpriority === 'high' && !preload) {
       preload = `  <link rel="preload" as="image" imagesrcset="${fields.srcset}" imagesizes="${fields.sizes}" fetchpriority="high">\n`;
     }
+    // 直接開啟聯絡頁的預載與實際主圖使用相同候選，避免重複下載。
+    if (route === '/contact/' && source === '/images/gallery/2026/f002.webp') {
+      preload = `<link data-contact-preload rel="preload" media="not all" as="image" fetchpriority="high" imagesrcset="${fields.srcset}" imagesizes="${fields.sizes}">`;
+    }
     // src 放第一個，兼容原有素材稽核；保留 lazy、alt 與讀取優先順序。
     return `<img ${Object.entries(fields).map(([k, v]) => `${k}="${v}"`).join(' ')}>`;
   });
+  if (route === '/contact/') {
+    // 與選款卡共用 F002 小圖；無腳本或瀏覽器不支援 scripting 時仍由 img 選取原尺寸。
+    const preview = images['/images/gallery/2026/f002.webp']?.pickPreview;
+    if (!preview || !preload) throw new Error('聯絡頁缺少 F002 主圖或預覽，請檢查圖片清單。');
+    return result.replace(/<link data-contact-preload[^>]*>/, preload).replace(/<source data-inquiry-preview[^>]*>/,
+      `<source data-inquiry-preview media="(scripting: enabled)" srcset="data:image/webp;base64,${preview}">`);
+  }
   if (route !== '/gallery/') return result;
   return result.replace(/^  <link rel="preload" as="image" imagesrcset="[^"]+" imagesizes="[^"]+" fetchpriority="high">\n/gm, '')
     .replace('  <script type="application/ld+json">', preload + '$&');

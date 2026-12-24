@@ -12,11 +12,13 @@ OUTPUT = ROOT / 'images/responsive'
 OUTPUT.mkdir(parents=True, exist_ok=True)
 catalog = json.loads((ROOT / 'content/gallery.json').read_text())
 posters = {video['poster'] for group in catalog for work in group['works'] for video in work.get('videos', [])}
-# 只為服務與城市頁已選用的款式產生微型圖，不另維護一份照片對照表。
+# 從服務與城市頁的選款編號取得需要微型圖的作品。
 pick_ids = {code for directory in ('services', 'cities')
             for page in (ROOT / directory).rglob('index.html')
             for codes in re.findall(r'data-work-picks="([^"]+)"', page.read_text())
             for code in codes.split()}
+# 聯絡頁獨立使用 F002，即使日後精選卡換款，也要保留其預覽。
+pick_ids.add('F002')
 picks = {work['photos'][0]['src'] for group in catalog for work in group['works'] if work['id'] in pick_ids}
 manifest = {}
 for source in sorted((ROOT / 'images').rglob('*')):

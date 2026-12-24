@@ -179,6 +179,30 @@ try {
   }
   findings.push('375、390px 首屏花照、作品碼與雙渠道同屏、重整、短版及補欄位模擬複製正常');
 
+  // 使用一般動畫驗證定位途經頁首時不提前載圖，並核對重整與回捲後的實際請求。
+  const hero = page.locator('.image-card img');
+  const heroRequests = () => page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.includes('/images/responsive/f002-')).length);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await go('/contact/?work=R045#inquiry');
+  await page.waitForFunction(() => document.querySelector('#inquiry').getBoundingClientRect().top < 150);
+  await page.waitForTimeout(350);
+  assert.equal(await heroRequests(), 0, '帶碼定位不應下載 F002 清晰圖');
+  assert.ok(await hero.evaluate(img => img.currentSrc.startsWith('data:image/webp') && img.naturalWidth > 0));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await page.waitForTimeout(350);
+  assert.equal(await heroRequests(), 0, '重整後保留作品編號時仍應延後載入');
+  await hero.evaluate(img => img.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.image-card img');
+    return img.complete && img.currentSrc.includes('/f002-') && img.naturalWidth > 0;
+  });
+  assert.equal(await heroRequests(), 1, '回捲應只下載一張匹配尺寸的主圖');
+  await go('/contact/');
+  assert.equal(await heroRequests(), 1, '直接開啟聯絡頁仍須載入主圖');
+  findings.push('F002 直接載入、帶碼定位、重整與回捲時機正確');
+
   await go('/contact/?work=R040#inquiry');
   assert.ok((await page.locator('[data-inquiry-template]').inputValue()).includes('R040（https://flower-shop-vn.com/gallery/R040/）'));
   assert.ok((await page.locator('[data-selected-work]').innerText()).includes('R040'));
