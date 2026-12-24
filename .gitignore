@@ -1,17 +1,11 @@
-# 本機工作帳本，不納入版本控制。
-LEDGER.md
-dev-notes/ledger-archive/
+# 本機工作帳本、驗收與備份可能包含部署識別資訊，不隨網站提交。
+/LEDGER.md
+/dev-notes/
+/backups/
+/.wrangler/cache/
+/.playwright-cli/
 
-backups/
-
-dist/
-
-dev-notes/performance/
-
-dev-notes/release-manifest.json
-
-.playwright-cli/
-
-.dist-stage-*/
-.build-release.lock/
-dev-notes/browser/
+# 每次由建置程式重新產生。
+/dist/
+/.dist-stage-*/
+/.build-release.lock/
