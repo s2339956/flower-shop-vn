@@ -46,6 +46,7 @@ console.log(`作品詢價檢查通過：${codes.length} 款編號與連結正確
 
 // 精選照片和詢價按鈕必須指向同款，避免調整順序後送出別款編號。
 const catalog = JSON.parse(await readFile(new URL("../content/gallery.json", import.meta.url), "utf8"));
+const manifest = JSON.parse(await readFile(new URL("../content/image-manifest.json", import.meta.url), "utf8"));
 const photos = new Map(catalog.flatMap(group => group.works.map(work => [work.id, work.photos[0].src])));
 for (const page of ["services/birthday-flowers-vietnam", "services/wedding-flowers-vietnam", "cities", "cities/ho-chi-minh", "cities/hanoi", "cities/da-nang"]) {
   const html = await readFile(new URL(`../${page}/index.html`, import.meta.url), "utf8");
@@ -58,6 +59,8 @@ for (const page of ["services/birthday-flowers-vietnam", "services/wedding-flowe
   for (const [index, id] of picks.entries()) {
     const card = cards[index][0];
     assert.ok(codes.includes(id) && card.includes(`href="/gallery/${id}/"`), page);
+    const preview = manifest[photos.get(id)].pickPreview;
+    assert.ok(preview && card.includes(`srcset="data:image/webp;base64,${preview}"`), `${id} 缺少同款預覽，請重新產生圖片清單`);
     assert.ok(card.includes(`data-image-source="${photos.get(id)}"`), id);
     assert.ok(card.includes(`href="/contact/?work=${id}#inquiry">用 ${id} 詢價</a>`), id);
   }

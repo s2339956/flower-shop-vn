@@ -124,13 +124,44 @@ export function renderWorkPicks(html) {
       const work = works.find(item => item.id === id);
       const photo = work?.photos[0];
       if (!photo || !images[photo.src]) throw new Error(`找不到精選作品或縮圖：${id}`);
+      // 手機先顯示同款小圖。未啟用腳本或不支援 scripting 時，直接使用原生響應式圖片。
+      const preview = images[photo.src].pickPreview;
+      const thumb = preview ? `<source media="(max-width: 640px) and (scripting: enabled)" srcset="data:image/webp;base64,${preview}">` : '';
       const title = escape(work.title.split('・')[0]);
       return `<article class="case-card portfolio-work">
-          <a href="/gallery/${id}/" aria-label="查看 ${id} ${title}"><img src="${escape(photo.src)}" class="pick-photo" alt="${escape(photo.alt)}" loading="lazy" decoding="async" fetchpriority="low"></a>
+          <a href="/gallery/${id}/" aria-label="查看 ${id} ${title}"><picture class="pick-preview">${thumb}<img src="${escape(photo.src)}" class="pick-photo" alt="${escape(photo.alt)}" loading="lazy" decoding="async" fetchpriority="low"></picture></a>
           <div class="case-card-body"><h3>${title}</h3><a class="button button-secondary" href="/contact/?work=${id}#inquiry">用 ${id} 詢價</a></div>
         </article>`;
     });
-    return start + '\n        ' + cards.join('\n        ') + '\n        </div><!-- end-work-picks -->';
+    // 只在有選款的頁面輸出。點按首段按鈕時開始載入，正常捲動則在接近卡片時切換。
+    return start + '\n        ' + cards.join('\n        ') + `
+        </div>
+        <script>
+        (() => {
+          const previews = document.querySelectorAll(".pick-preview source");
+          // 內嵌圖不需網路，先解碼第二排，讓直接跳到選款區時也能看到照片。
+          previews.forEach(source => {
+            if (matchMedia(source.media).matches) source.nextElementSibling.loading = "eager";
+          });
+          const load = () => {
+            previews.forEach(source => {
+              if (!source.isConnected) return;
+              // 高解析度圖片下載失敗時，保留已內嵌的同款照片及作品連結。
+              const image = source.nextElementSibling;
+              image.loading = "lazy";
+              image.addEventListener("error", () => { image.srcset = source.srcset; }, { once: true });
+              source.remove();
+            });
+            observer?.disconnect();
+          };
+          const observer = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) load();
+          }, { rootMargin: "96px 0px" }) : null;
+          if (!observer || location.hash === "#work-picks") return load();
+          observer.observe(document.querySelector("[data-work-picks]"));
+          document.querySelector('a[href="#work-picks"]')?.addEventListener("click", load, { once: true });
+        })();
+        </script><!-- end-work-picks -->`;
   });
 }
 

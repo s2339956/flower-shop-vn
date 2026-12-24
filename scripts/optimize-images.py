@@ -4,6 +4,7 @@ from io import BytesIO
 import base64
 import hashlib
 import json
+import re
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -11,6 +12,12 @@ OUTPUT = ROOT / 'images/responsive'
 OUTPUT.mkdir(parents=True, exist_ok=True)
 catalog = json.loads((ROOT / 'content/gallery.json').read_text())
 posters = {video['poster'] for group in catalog for work in group['works'] for video in work.get('videos', [])}
+# 只為服務與城市頁已選用的款式產生微型圖，不另維護一份照片對照表。
+pick_ids = {code for directory in ('services', 'cities')
+            for page in (ROOT / directory).rglob('index.html')
+            for codes in re.findall(r'data-work-picks="([^"]+)"', page.read_text())
+            for code in codes.split()}
+picks = {work['photos'][0]['src'] for group in catalog for work in group['works'] if work['id'] in pick_ids}
 manifest = {}
 for source in sorted((ROOT / 'images').rglob('*')):
     if not source.is_file() or source.suffix.lower() not in {'.jpg', '.jpeg', '.webp', '.png'}:
@@ -32,12 +39,16 @@ for source in sorted((ROOT / 'images').rglob('*')):
             variants.append({'src': '/' + str(target.relative_to(ROOT)), 'width': size, 'height': resized.height, 'bytes': target.stat().st_size})
         url = '/' + str(source.relative_to(ROOT))
         manifest[url] = {'width': width, 'height': height, 'originalBytes': len(original), 'sourceSha256': hashlib.sha256(original).hexdigest(), 'variants': variants}
-        # 只為影片封面內嵌微型同款圖，保留完整構圖，不增加首屏請求。
-        if url in posters:
+        # 影片封面及選款照片共用微型預覽的編碼方式，避免新增手機首屏請求。
+        if url in posters or url in picks:
             image.thumbnail((64, 64), Image.Resampling.LANCZOS)
             buffer = BytesIO()
             image.save(buffer, 'WEBP', quality=50, method=6)
-            manifest[url]['posterPreview'] = base64.b64encode(buffer.getvalue()).decode('ascii')
+            preview = base64.b64encode(buffer.getvalue()).decode('ascii')
+            if url in posters:
+                manifest[url]['posterPreview'] = preview
+            if url in picks:
+                manifest[url]['pickPreview'] = preview
 
 (ROOT / 'content/image-manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 print(json.dumps({'sources': len(manifest), 'variants': sum(len(v['variants']) for v in manifest.values()), 'note': '原圖未修改；衍生圖按需下載，不代表單頁傳輸量。'}, ensure_ascii=False))
