@@ -98,7 +98,24 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   };
 
+  // 僅從開幕服務頁進入的花架分類延續用途。切換篩選、清除或瀏覽器返回時，
+  // 依當筆歷史紀錄還原連結，不能讓一般作品集或其他分類沿用先前的用途。
+  const standLinks = [...document.querySelectorAll('#opening-stands .work-permalink, #opening-stands a[href^="/contact/?work="]')];
+  let openingActive = false;
+  const syncStandLinks = () => {
+    const active = activeFilter === "opening-stands" && window.history.state?.inquiryVia === "opening";
+    if (active === openingActive) return;
+    openingActive = active;
+    for (const link of standLinks) {
+      const url = new URL(link.href);
+      if (active) url.searchParams.set("via", "opening");
+      else url.searchParams.delete("via");
+      link.href = url.pathname + url.search + url.hash;
+    }
+  };
+
   const applyFilter = () => {
+    syncStandLinks();
     activeSearch = (searchInput?.value || "").trim().toLocaleLowerCase();
     let visibleCount = 0;
 

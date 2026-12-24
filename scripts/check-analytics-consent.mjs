@@ -322,6 +322,22 @@ assert.deepEqual(normalize(eventCalls(via, "inquiry_copy")[0][2]), unknownSource
 assert.doesNotMatch(JSON.stringify(via.window.dataLayer), /PRIVATE_SENTINEL|birthday|生日|inquiryVia|via=/);
 assert.doesNotMatch(JSON.stringify([...via.localStorage]), /PRIVATE_SENTINEL|birthday|R045/);
 
+// 開幕服務帶入的分類與作品必須是合法配對；重看只帶公開代號，複製內容仍為標準網址。
+const opening = createEnvironment({
+  consent: "granted", inquiry: true, hash: "#inquiry", search: "?work=O007&via=opening&note=PRIVATE_SENTINEL",
+  inquirySources: [{ key: "opening", path: "/services/opening-stand-vietnam/", category: "opening-stands", purpose: "開幕祝賀", picks: ["O007"] }],
+});
+await opening.start();
+const [reviewWork, , pickAgain] = opening.document.selectedWork.children;
+assert.equal(reviewWork.href, "/gallery/O007/?via=opening");
+assert.equal(pickAgain.href, "/gallery/?via=opening#opening-stands");
+assert.doesNotMatch(opening.document.inquiryTemplate.value, /via=|PRIVATE_SENTINEL/);
+opening.clickHref("/contact/?work=O007&via=opening#inquiry");
+await opening.document.copyInquiry.click();
+assert.deepEqual(normalize(eventCalls(opening, "work_inquiry")[0][2]), { work_code: "O007", ...unknownSourceContext });
+assert.doesNotMatch(JSON.stringify(opening.window.dataLayer), /PRIVATE_SENTINEL|opening|開幕祝賀|inquiryVia|via=/);
+assert.doesNotMatch(JSON.stringify([...opening.localStorage]), /PRIVATE_SENTINEL|opening|O007/);
+
 const eventCountBeforeInjection = (main.window.dataLayer || []).length;
 main.sendRaw("contact_click", { channel: "line", href: "CONTACT_INJECTION_SENTINEL" });
 const hiddenInjection = { channel: "line" };

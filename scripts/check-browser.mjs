@@ -220,6 +220,12 @@ try {
     assert.ok(value.includes(`收件城市或區域：${city}\n希望送達日期與時段（越南時間）：\n送花用途：${purpose}\n`), route);
     await page.reload();
     assert.equal(await page.locator('[data-inquiry-template]').inputValue(), value);
+    // 從詢價區重看同款，再次詢價也要保留原本來源。共用作品不能靠編號推斷城市。
+    await page.locator('[data-selected-work] a').first().click();
+    await page.waitForURL(url => url.pathname.startsWith('/gallery/') && !url.search);
+    await page.locator('.work-detail-heading a[href^="/contact/?work="]').click();
+    await page.waitForURL('**/contact/#inquiry');
+    assert.equal(await page.locator('[data-inquiry-template]').inputValue(), value, route);
     await page.locator('[data-selected-work] a').last().click();
     await page.waitForURL(new URL(route + '#work-picks', base).href);
     await page.locator('#work-picks h2').waitFor({ state: 'visible' });
@@ -227,6 +233,9 @@ try {
   // 先進作品詳情再從燈箱詢價，分享及複製的作品連結仍不帶來源。
   await go('/cities/hanoi/');
   await page.locator('#work-picks article > a').first().click();
+  // 等目標頁的燈箱初始化後再點，避免切頁時誤開無腳本的原圖入口。
+  await page.waitForURL(url => url.pathname.startsWith('/gallery/') && !url.search);
+  await page.locator('dialog').waitFor({ state: 'attached' });
   await page.locator('.portfolio-work > a').first().click();
   await page.locator('dialog a[href^="/contact/"]').click();
   await page.waitForURL('**/contact/#inquiry');
@@ -238,6 +247,41 @@ try {
     assert.doesNotMatch(await page.locator('[data-inquiry-template]').inputValue(), /河內|生日|峴港|evil/);
   }
   findings.push('六頁預填、越南時間、重整與回選、詳情頁燈箱及無效來源備援通過');
+
+  // 同一花架從一般分類或開幕服務進入，只有後者可套用用途及回選分類。
+  const standRoute = new URL('/gallery/#opening-stands', base).href;
+  const stands = page.locator('#opening-stands .case-card-body .button');
+  const standCount = catalog.find(group => group.id === 'opening-stands').works.length;
+  await go('/gallery/#opening-stands');
+  assert.ok(!(await stands.first().getAttribute('href')).includes('via='));
+  await go('/services/opening-stand-vietnam/');
+  await page.locator('main a[href$="#opening-stands"]').click();
+  await page.waitForURL(standRoute);
+  await page.reload();
+  assert.equal(await stands.count(), standCount);
+  for (const link of await stands.all()) assert.match(await link.getAttribute('href'), /&via=opening#inquiry$/);
+  await stands.first().click();
+  await page.waitForURL('**/contact/#inquiry');
+  const standTemplate = page.locator('[data-inquiry-template]');
+  assert.match(await standTemplate.inputValue(), /送花用途：開幕祝賀/);
+  assert.doesNotMatch(await standTemplate.inputValue(), /via=/);
+  await page.locator('[data-selected-work] a').first().click();
+  await page.waitForURL(url => url.pathname.startsWith('/gallery/') && !url.search);
+  await page.locator('.case-card-body .button').first().click();
+  await page.waitForURL('**/contact/#inquiry');
+  assert.match(await standTemplate.inputValue(), /送花用途：開幕祝賀/);
+  await page.locator('[data-selected-work] a').last().click();
+  await page.waitForURL(standRoute);
+  assert.equal(await page.locator('.portfolio-work:visible').count(), standCount);
+  await page.locator('[data-gallery-filter="all"]').click();
+  assert.ok(!(await stands.first().getAttribute('href')).includes('via='));
+  await page.goBack();
+  await page.waitForURL(standRoute);
+  assert.match(await stands.first().getAttribute('href'), /&via=opening#inquiry$/);
+  await go('/contact/?work=R045&via=opening#inquiry');
+  assert.doesNotMatch(await standTemplate.inputValue(), /開幕祝賀/);
+  assert.equal(await page.locator('[data-selected-work] a').last().getAttribute('href'), '/gallery/');
+  findings.push('六頁重看保留來源，開幕分類回選、重整、切換、歷史返回及非花架備援正常');
 
   await go('/contact/?work=R040#inquiry');
   assert.ok((await page.locator('[data-inquiry-template]').inputValue()).includes('R040（https://flower-shop-vn.com/gallery/R040/）'));

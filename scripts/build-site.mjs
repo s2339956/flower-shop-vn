@@ -532,9 +532,15 @@ const inquirySources = [
   { key: "hcm", path: "/cities/ho-chi-minh/", city: "胡志明市" },
   { key: "hanoi", path: "/cities/hanoi/", city: "河內" },
   { key: "danang", path: "/cities/da-nang/", city: "峴港" },
-  { key: "opening", path: "/services/opening-stand-vietnam/", purpose: "開幕祝賀" },
+  { key: "opening", path: "/services/opening-stand-vietnam/", purpose: "開幕祝賀", category: "opening-stands" },
   { key: "funeral", path: "/services/funeral-flowers-vietnam/", purpose: "喪禮致意" },
 ].map(source => {
+  // 開幕頁連到既有作品分類，編號以作品集為準，不以字首猜測用途。
+  if (source.category) {
+    const group = catalog.find(item => item.id === source.category);
+    if (!group?.works.length) throw new Error(`找不到詢價來源分類：${source.category}`);
+    return { ...source, picks: group.works.map(work => work.id) };
+  }
   // 直接取用精選區的原始編號，作品調整時無須再維護另一份對照表。
   const page = readFileSync(pagePath(source.path), "utf8");
   const picks = page.match(/data-work-picks="([^"]+)"/)?.[1].trim().split(/\s+/) || [];
@@ -544,6 +550,7 @@ const inquirySources = [
 function withInquirySources(html, route) {
   // 入口頁、作品詳情只帶自己的來源；聯絡頁核對完整的「來源＋編號」組合。
   const sources = inquirySources.filter(source => route === "/contact/" || route === source.path
+    || (route === "/gallery/" && source.category)
     || source.picks.some(id => route === `/gallery/${id}/`));
   const data = sources.length ? ` data-inquiry-sources="${escapeHtml(JSON.stringify(sources))}"` : "";
   return html.replace(/<main\b([^>]*)>/, (_, attrs) =>

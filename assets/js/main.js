@@ -43,7 +43,9 @@ function consumeInquiryContext() {
   const origin = sources.find(item => item.path === pathname);
   // 作品詳情只包含該款的入口。聯絡頁另核對來源與作品配對，重複參數不套用來源。
   const source = !origin && query.getAll("via").length <= 1 && query.getAll("work").length <= 1
-    ? sources.find(item => item.key === via && (work == null || (inquiry && item.picks.includes(work))))
+    ? sources.find(item => item.key === via
+      && (pathname !== "/gallery/" || (item.category && hash === `#${item.category}`))
+      && (work == null || (inquiry && item.picks.includes(work))))
     : null;
 
   if (search) {
@@ -64,6 +66,7 @@ function consumeInquiryContext() {
   // 將直接詢價及先看詳情的路徑串起來。普通作品集、分享網址、外部聯絡連結保持原樣。
   if (origin) {
     addInquiryOrigin('a[href="/contact/"], a[href="/contact/#inquiry"], #work-picks a[href^="/contact/?work="], #work-picks a[href^="/gallery/"]', origin.key);
+    if (origin.category) addInquiryOrigin(`a[href="/gallery/#${origin.category}"]`, origin.key);
   } else if (source && pathname.startsWith("/gallery/")) {
     addInquiryOrigin('.work-detail a[href^="/contact/?work="]', source.key);
   }
@@ -73,7 +76,7 @@ function consumeInquiryContext() {
 function addInquiryOrigin(selector, key) {
   for (const link of document.querySelectorAll(selector)) {
     const url = new URL(link.href);
-    if (url.pathname === "/gallery/") continue;
+    if (url.pathname === "/gallery/" && !url.hash) continue;
     url.searchParams.set("via", key);
     link.href = url.pathname + url.search + url.hash;
   }
@@ -516,10 +519,14 @@ document.addEventListener("DOMContentLoaded", () => {
         if (copyInquiry) copyInquiry.textContent = "複製這款詢價";
         selectedWork.textContent = "已選作品 ";
         const workLink = document.createElement("a");
-        workLink.href = `/gallery/${work}/`;
+        // 僅站內重看連結延續已驗證的來源；上方詢價文字和分享網址不附參數。
+        const via = source ? `?via=${source.key}` : "";
+        workLink.href = `/gallery/${work}/${via}`;
         workLink.textContent = work;
         const chooseAgain = document.createElement("a");
+        // 回到服務帶入的分類後，下一次換款仍可沿用用途。
         chooseAgain.href = source ? `${source.path}#work-picks` : "/gallery/";
+        if (source?.category) chooseAgain.href = `/gallery/${via}#${source.category}`;
         chooseAgain.textContent = "重新選款";
         selectedWork.append(workLink, "　", chooseAgain);
       }
