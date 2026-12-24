@@ -289,7 +289,9 @@ document.addEventListener("DOMContentLoaded", () => {
     dialogImage.alt = item.alt;
     caption.textContent = `${item.work} · ${item.title}`;
     inquiryLink.textContent = `用 ${item.work} 詢價`;
-    inquiryLink.href = `/contact/?work=${item.work}#inquiry`;
+    // 詳情頁可能來自精選區，沿用對應作品按鈕，讓放大後詢價也能回到原頁。
+    inquiryLink.href = item.card.querySelector('a[href^="/contact/?work="]')?.getAttribute("href")
+      || `/contact/?work=${item.work}#inquiry`;
     previousButton.disabled = currentIndex === 0;
     nextButton.disabled = currentIndex === visibleImages.length - 1;
     copyStatus.textContent = "";

@@ -524,6 +524,32 @@ function renderWorkPage(group, work) {
   }).replace(/(<meta property="og:image"[^>]+>)/, `$1\n  <meta property="og:image:type" content="image/jpeg">\n  <meta property="og:image:width" content="${image.width}">\n  <meta property="og:image:height" content="${image.height}">\n  <meta property="og:image:alt" content="${escapeHtml(work.title)}">`);
 }
 
+// 只使用已知入口與站內路徑。用途混合的頁面一律讓客戶自己填寫。
+const inquirySources = [
+  { key: "birthday", path: "/services/birthday-flowers-vietnam/", purpose: "生日" },
+  { key: "wedding", path: "/services/wedding-flowers-vietnam/" },
+  { key: "cities", path: "/cities/" },
+  { key: "hcm", path: "/cities/ho-chi-minh/", city: "胡志明市" },
+  { key: "hanoi", path: "/cities/hanoi/", city: "河內" },
+  { key: "danang", path: "/cities/da-nang/", city: "峴港" },
+  { key: "opening", path: "/services/opening-stand-vietnam/", purpose: "開幕祝賀" },
+  { key: "funeral", path: "/services/funeral-flowers-vietnam/", purpose: "喪禮致意" },
+].map(source => {
+  // 直接取用精選區的原始編號，作品調整時無須再維護另一份對照表。
+  const page = readFileSync(pagePath(source.path), "utf8");
+  const picks = page.match(/data-work-picks="([^"]+)"/)?.[1].trim().split(/\s+/) || [];
+  return { ...source, picks };
+});
+
+function withInquirySources(html, route) {
+  // 入口頁、作品詳情只帶自己的來源；聯絡頁核對完整的「來源＋編號」組合。
+  const sources = inquirySources.filter(source => route === "/contact/" || route === source.path
+    || source.picks.some(id => route === `/gallery/${id}/`));
+  const data = sources.length ? ` data-inquiry-sources="${escapeHtml(JSON.stringify(sources))}"` : "";
+  return html.replace(/<main\b([^>]*)>/, (_, attrs) =>
+    `<main${attrs.replace(/ data-inquiry-sources="[^"]*"/g, "")}${data}>`);
+}
+
 async function main() {
   const posts = await loadPosts();
 
@@ -561,7 +587,7 @@ async function main() {
     // body 與詢價 textarea 共用作品白名單，新增作品時兩處都必須同步。
     if (route === "/contact/") content = content.replace(/data-work-codes="[^"]*"/g, `data-work-codes="${workCodes.join(",")}"`);
     content = normalizeMetadata(responsiveImages(renderWorkPicks(content), route), route);
-    const normalized = normalizeSiteShell(content, route);
+    const normalized = normalizeSiteShell(withInquirySources(content, route), route);
     if (
       normalizeSiteShell(normalized, route) !== normalized
       || !normalized.includes('<footer class="site-footer">')

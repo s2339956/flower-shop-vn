@@ -203,6 +203,42 @@ try {
   assert.equal(await heroRequests(), 1, '直接開啟聯絡頁仍須載入主圖');
   findings.push('F002 直接載入、帶碼定位、重整與回捲時機正確');
 
+  // 同款可能出現在不同頁面。驗證實際點擊、重整和回選時使用頁面來源，不能從作品猜測。
+  const sources = [
+    ['/services/birthday-flowers-vietnam/', '', '生日'],
+    ['/services/wedding-flowers-vietnam/', '', ''],
+    ['/cities/', '', ''],
+    ['/cities/ho-chi-minh/', '胡志明市', ''],
+    ['/cities/hanoi/', '河內', ''],
+    ['/cities/da-nang/', '峴港', ''],
+  ];
+  for (const [route, city, purpose] of sources) {
+    await go(route);
+    await page.locator('#work-picks article .button').first().click();
+    await page.waitForURL('**/contact/#inquiry');
+    const value = await page.locator('[data-inquiry-template]').inputValue();
+    assert.ok(value.includes(`收件城市或區域：${city}\n希望送達日期與時段（越南時間）：\n送花用途：${purpose}\n`), route);
+    await page.reload();
+    assert.equal(await page.locator('[data-inquiry-template]').inputValue(), value);
+    await page.locator('[data-selected-work] a').last().click();
+    await page.waitForURL(new URL(route + '#work-picks', base).href);
+    await page.locator('#work-picks h2').waitFor({ state: 'visible' });
+  }
+  // 先進作品詳情再從燈箱詢價，分享及複製的作品連結仍不帶來源。
+  await go('/cities/hanoi/');
+  await page.locator('#work-picks article > a').first().click();
+  await page.locator('.portfolio-work > a').first().click();
+  await page.locator('dialog a[href^="/contact/"]').click();
+  await page.waitForURL('**/contact/#inquiry');
+  assert.match(await page.locator('[data-inquiry-template]').inputValue(), /收件城市或區域：河內/);
+  assert.equal(await page.locator('[data-selected-work] a').last().getAttribute('href'), '/cities/hanoi/#work-picks');
+  for (const bad of ['https%3A%2F%2Fevil.example', 'hanoi', 'birthday&via=danang']) {
+    await go(`/contact/?work=R045&via=${bad}#inquiry`);
+    assert.equal(await page.locator('[data-selected-work] a').last().getAttribute('href'), '/gallery/');
+    assert.doesNotMatch(await page.locator('[data-inquiry-template]').inputValue(), /河內|生日|峴港|evil/);
+  }
+  findings.push('六頁預填、越南時間、重整與回選、詳情頁燈箱及無效來源備援通過');
+
   await go('/contact/?work=R040#inquiry');
   assert.ok((await page.locator('[data-inquiry-template]').inputValue()).includes('R040（https://flower-shop-vn.com/gallery/R040/）'));
   assert.ok((await page.locator('[data-selected-work]').innerText()).includes('R040'));

@@ -72,6 +72,7 @@ function createEnvironment({
   bodyWorkCodes = workCodeList,
   bodyWorkCount = String(workCodes.length),
   inquiry = false,
+  inquirySources = [],
   clipboard = "success",
   fallbackCopy = true,
   historyThrows = false,
@@ -98,6 +99,7 @@ function createEnvironment({
       if (selector.startsWith("[data-ga4-id=")) {
         return this.head.children.find((child) => child.dataset.ga4Id) || null;
       }
+      if (selector === "main[data-inquiry-sources]") return { dataset: { inquirySources: JSON.stringify(inquirySources) } };
       if (selector === "[data-inquiry-template]") return this.inquiryTemplate;
       if (selector === "[data-copy-inquiry]") return this.copyInquiry;
       if (selector === "[data-copy-status]") return this.copyStatus;
@@ -155,6 +157,7 @@ function createEnvironment({
       state: { preserved: true },
       replaceState(_state, _title, url) {
         if (historyThrows) throw new Error("history unavailable");
+        this.state = _state;
         replacedUrls.push(url);
         location.search = "";
       },
@@ -302,6 +305,22 @@ assert.equal(eventCalls(main, "work_inquiry").length, workCodes.length, "未知�
 await main.document.copyInquiry.click();
 assert.equal(eventCalls(main, "inquiry_copy").length, 1, "聯絡頁成功複製後才送 inquiry_copy");
 assert.deepEqual(normalize(eventCalls(main, "inquiry_copy")[0][2]), unknownSourceContext, "複製事件只能包含固定 GA 頁面脈絡");
+
+// 同意後仍只傳既定事件欄位，不得記錄選款代號、外部網址、模板內容或個資。
+const via = createEnvironment({
+  consent: "granted", inquiry: true, hash: "#inquiry", search: "?work=R045&via=birthday&city=PRIVATE_SENTINEL",
+  inquirySources: [{ key: "birthday", path: "/services/birthday-flowers-vietnam/", purpose: "生日", picks: ["R045"] }],
+});
+await via.start();
+assert.deepEqual(via.replacedUrls, ["/contact/#inquiry"]);
+assert.deepEqual(normalize(via.window.history.state), { preserved: true, inquiryWork: "R045", inquiryVia: "birthday" });
+via.clickHref("/contact/?work=R045&via=birthday#inquiry");
+via.document.inquiryTemplate.value += "PRIVATE_SENTINEL";
+await via.document.copyInquiry.click();
+assert.deepEqual(normalize(eventCalls(via, "work_inquiry")[0][2]), { work_code: "R045", ...unknownSourceContext });
+assert.deepEqual(normalize(eventCalls(via, "inquiry_copy")[0][2]), unknownSourceContext);
+assert.doesNotMatch(JSON.stringify(via.window.dataLayer), /PRIVATE_SENTINEL|birthday|生日|inquiryVia|via=/);
+assert.doesNotMatch(JSON.stringify([...via.localStorage]), /PRIVATE_SENTINEL|birthday|R045/);
 
 const eventCountBeforeInjection = (main.window.dataLayer || []).length;
 main.sendRaw("contact_click", { channel: "line", href: "CONTACT_INJECTION_SENTINEL" });

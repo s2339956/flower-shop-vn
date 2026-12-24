@@ -30,26 +30,53 @@ let analyticsGranted = false;
 let analyticsPage = null;
 let analyticsQuerySanitized = !window.location?.search;
 
-// 先保存合法作品參數，再清除整段 query，避免分析工具讀到詢價或活動參數。
-function consumeInitialWorkQuery() {
-  const search = window.location?.search || "";
-  const work = new URLSearchParams(search).get("work");
-  // 只在這筆聯絡頁歷史紀錄保留公開作品碼，重整後仍要通過模板白名單。
-  const inquiry = window.location.pathname === "/contact/" && window.location.hash === "#inquiry";
-  if (!search) return inquiry ? window.history?.state?.inquiryWork : null;
+// 來源只接受建置器列出的公開代號，不能從網址取得地名、用途或任意返回網址。
+function consumeInquiryContext() {
+  const { pathname, search, hash } = window.location;
+  const query = new URLSearchParams(search);
+  const state = window.history?.state;
+  const inquiry = pathname === "/contact/" && hash === "#inquiry";
+  const work = search ? query.get("work") : (inquiry ? state?.inquiryWork : null);
+  const via = search ? query.get("via") : state?.inquiryVia;
+  const data = document.querySelector("main[data-inquiry-sources]")?.dataset.inquirySources;
+  const sources = data ? JSON.parse(data) : [];
+  const origin = sources.find(item => item.path === pathname);
+  // 作品詳情只包含該款的入口。聯絡頁另核對來源與作品配對，重複參數不套用來源。
+  const source = !origin && query.getAll("via").length <= 1 && query.getAll("work").length <= 1
+    ? sources.find(item => item.key === via && (work == null || (inquiry && item.picks.includes(work))))
+    : null;
 
-  analyticsQuerySanitized = false;
-  try {
-    window.history?.replaceState(
-      inquiry ? { ...window.history.state, inquiryWork: getKnownWorkCodes().has(work) ? work : null } : window.history.state,
-      "",
-      `${window.location.pathname || ""}${window.location.hash || ""}`,
-    );
-    analyticsQuerySanitized = !window.location.search;
-  } catch {
-    // 無法清除 query 時維持 fail closed，不載入或傳送分析資料。
+  if (search) {
+    analyticsQuerySanitized = false;
+    try {
+      // 公開編號及來源只留在這筆瀏覽紀錄。先清除整段 query，再初始化分析。
+      const next = { ...state };
+      if (inquiry) next.inquiryWork = getKnownWorkCodes().has(work) ? work : null;
+      if (source) next.inquiryVia = source.key;
+      else delete next.inquiryVia;
+      window.history.replaceState(next, "", pathname + hash);
+      analyticsQuerySanitized = !window.location.search;
+    } catch {
+      // 網址無法清理時不載入或傳送分析資料。
+    }
   }
-  return work;
+
+  // 將直接詢價及先看詳情的路徑串起來。普通作品集、分享網址、外部聯絡連結保持原樣。
+  if (origin) {
+    addInquiryOrigin('a[href="/contact/"], a[href="/contact/#inquiry"], #work-picks a[href^="/contact/?work="], #work-picks a[href^="/gallery/"]', origin.key);
+  } else if (source && pathname.startsWith("/gallery/")) {
+    addInquiryOrigin('.work-detail a[href^="/contact/?work="]', source.key);
+  }
+  return { work, source };
+}
+
+function addInquiryOrigin(selector, key) {
+  for (const link of document.querySelectorAll(selector)) {
+    const url = new URL(link.href);
+    if (url.pathname === "/gallery/") continue;
+    url.searchParams.set("via", key);
+    link.href = url.pathname + url.search + url.hash;
+  }
 }
 
 function getReferrerParameters() {
@@ -362,7 +389,7 @@ function initAnalyticsConsent() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const requestedWork = consumeInitialWorkQuery();
+  const { work: requestedWork, source } = consumeInquiryContext();
   initAnalyticsConsent();
   trackAnalyticsInteractions();
 
@@ -443,7 +470,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const copyStatus = document.querySelector("[data-copy-status]");
   const selectedWork = document.querySelector("[data-selected-work]");
 
-  // 只帶入作品清單中的編號；內容留在詢價欄位，由客戶自行複製給客服。
+  // 作品與初詢欄位只供客戶編輯、複製，不自動傳送。
   if (inquiryTemplate) {
     // 靜態版保留完整模板，啟用腳本後以空行分隔初詢與正式確認的欄位。
     const addDelivery = document.querySelector("[data-add-delivery]");
@@ -470,6 +497,12 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
 
+    // 只替空白欄位帶入預設值。客戶可改寫，補上完整收件資料時仍保留編輯結果。
+    if (source) {
+      inquiryTemplate.value = inquiryTemplate.value
+        .replace(/^收件城市或區域：$/m, `收件城市或區域：${source.city || ""}`)
+        .replace(/^送花用途：$/m, `送花用途：${source.purpose || ""}`);
+    }
     const work = requestedWork;
     const workCodes = (inquiryTemplate.dataset.workCodes || "").split(",").filter(Boolean);
     if (work && workCodes.includes(work)) {
@@ -486,7 +519,7 @@ document.addEventListener("DOMContentLoaded", () => {
         workLink.href = `/gallery/${work}/`;
         workLink.textContent = work;
         const chooseAgain = document.createElement("a");
-        chooseAgain.href = "/gallery/";
+        chooseAgain.href = source ? `${source.path}#work-picks` : "/gallery/";
         chooseAgain.textContent = "重新選款";
         selectedWork.append(workLink, "　", chooseAgain);
       }
