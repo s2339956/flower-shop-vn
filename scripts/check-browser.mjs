@@ -22,7 +22,26 @@ try {
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   const go = async route => { await page.goto(new URL(route, base).href); await page.waitForTimeout(150); };
+  // 首訪提示應在畫面內，兩個選項同等可用，無須先選就能繼續操作。
+  const expectConsent = async () => {
+    const banner = page.locator('.analytics-consent');
+    assert.equal(await banner.count(), 1);
+    const bounds = await banner.boundingBox();
+    assert.ok(bounds && bounds.y >= 96 && bounds.y + bounds.height <= page.viewportSize().height, '分析提示應在導覽下方的首屏');
+    const actions = banner.locator('button');
+    assert.equal(await actions.count(), 2);
+    assert.equal(await banner.locator('a').getAttribute('href'), '/ordering-policy/');
+    const widths = await actions.evaluateAll(buttons => buttons.map(b => b.clientWidth));
+    assert.ok(Math.abs(widths[0] - widths[1]) <= 1, '兩項選擇須等寬');
+    for (const action of await actions.all()) {
+      assert.ok(await action.evaluate(e => {
+        const r = e.getBoundingClientRect();
+        return r.height >= 44 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }), '同意與拒絕都須可直接操作');
+    }
+  };
   await go('/');
+  await expectConsent();
   assert.equal(await page.locator('h1').innerText(), '越南送花，用中文就能安排。');
   assert.equal(await page.locator('.analytics-consent').evaluate(e => getComputedStyle(e).position), 'relative');
   assert.ok(!requests.some(url => /googletagmanager|google-analytics/.test(url)), '未同意不得發出 GA4 請求');
@@ -116,6 +135,7 @@ try {
   for (const [width, height] of [[375, 812], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await go('/gallery/');
+    await expectConsent();
     const first = page.locator('.portfolio-work').first();
     const photo = await first.locator('img').first().boundingBox();
     assert.ok(photo && photo.y + 100 <= height, `${width}px 首屏應露出至少 100px 作品照`);
@@ -125,6 +145,7 @@ try {
     await ask.click();
     await page.waitForURL('**/contact/**');
     await page.waitForFunction(() => location.hash === '#inquiry' && !location.search);
+    await expectConsent();
     const controls = page.locator('[data-selected-work], [data-copy-inquiry], #inquiry a[target="_blank"]');
     assert.equal(await controls.count(), 4);
     for (const control of await controls.all()) {
@@ -170,6 +191,43 @@ try {
     if (width === 1440) { await go('/'); await page.screenshot({ path: `${output}/home-desktop.png` }); }
   }
   findings.push('375、390、768、1440px 四種寬度，四個主要頁面無橫向溢出');
+  // 在隔離頁面攔截標籤，不下載 Google SDK，也不向真實 GA4 傳送事件。
+  await page.setViewportSize({ width: 390, height: 844 });
+  const banner = page.locator('.analytics-consent');
+  const settings = page.locator('.analytics-settings-button');
+  const deny = page.locator('[data-analytics-deny]');
+  const allow = page.locator('[data-analytics-allow]');
+  const events = () => page.evaluate(() => (window.dataLayer || []).filter(x => x[0] === 'event').map(x => x[1]));
+  let tags = 0;
+  await page.route('https://www.googletagmanager.com/gtag/js**', route => {
+    tags++;
+    return route.fulfill({ contentType: 'application/javascript', body: '' });
+  });
+  await go('/gallery/');
+  assert.ok(!requests.some(url => /googletagmanager|google-analytics/.test(url)));
+  await deny.click();
+  await go('/contact/?work=R048#inquiry');
+  assert.equal(await banner.isVisible(), false);
+  assert.equal(tags, 0);
+  await settings.click();
+  assert.ok(await banner.evaluate(el => el === document.activeElement && el.parentElement === document.body));
+  const intercepted = page.waitForResponse('https://www.googletagmanager.com/gtag/js**');
+  await allow.click();
+  await intercepted;
+  assert.ok(await settings.evaluate(el => el === document.activeElement));
+  assert.deepEqual(await events(), ['page_view']);
+  await settings.click();
+  await deny.click();
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => {}; });
+  await page.locator('[data-copy-inquiry]').click();
+  assert.deepEqual(await events(), ['page_view'], '撤回後不得再計入複製');
+  await settings.click();
+  await allow.click();
+  assert.deepEqual(await events(), ['page_view'], '同頁重新允許不得補送或重複計數');
+  assert.equal(tags, 1);
+  assert.ok(!requests.some(url => /google-analytics/.test(url)));
+  findings.push('首訪兩選項可見、跨頁拒絕、頁尾重新開啟與焦點還原、撤回及同頁重複允許正常');
+
   const noJS = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const fallback = await noJS.newPage();
   await fallback.goto(base + '/gallery/');

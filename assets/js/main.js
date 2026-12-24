@@ -286,17 +286,15 @@ function initAnalyticsConsent() {
   const banner = document.createElement("aside");
   banner.className = "analytics-consent";
   banner.hidden = true;
-  banner.setAttribute("aria-labelledby", "analytics-consent-title");
+  banner.tabIndex = -1;
+  banner.setAttribute("aria-label", "網站分析偏好");
+  banner.setAttribute("aria-describedby", "analytics-consent-description");
   banner.innerHTML = `
-    <div>
-      <h2 id="analytics-consent-title">網站分析偏好</h2>
-      <p>允許後才會載入 Google Analytics 4，協助了解頁面瀏覽與聯絡互動；廣告追蹤維持關閉。詳見<a href="/ordering-policy/">訂購與個資說明</a>。</p>
-    </div>
+    <p id="analytics-consent-description">允許 Google Analytics 4 分析瀏覽與聯絡互動嗎？<span>廣告追蹤維持關閉。<a href="/ordering-policy/">隱私說明</a></span></p>
     <div class="analytics-consent-actions">
       <button type="button" data-analytics-deny>暫不允許</button>
-      <button type="button" class="analytics-consent-allow" data-analytics-allow>允許分析</button>
+      <button type="button" data-analytics-allow>允許分析</button>
     </div>`;
-  document.body.append(banner);
 
   const allowButton = banner.querySelector("[data-analytics-allow]");
   const denyButton = banner.querySelector("[data-analytics-deny]");
@@ -309,8 +307,14 @@ function initAnalyticsConsent() {
   let restoreSettingsFocus = false;
   const showBanner = (moveFocus = false) => {
     restoreSettingsFocus = moveFocus;
+    // 初始化時 :target 可能尚未生效。直接進入詢價區時把提示排在卡片之後。
+    const inquiry = window.location.hash === "#inquiry" && document.querySelector(".inquiry-template");
+    const anchor = inquiry || document.querySelector(".hero-metrics, .page-hero-copy h1 + p, .work-detail-heading .button-row");
+    // 從頁尾重開沿用同一份提示，讓鍵盤焦點留在設定入口附近。
+    if (moveFocus || !anchor) document.body.append(banner);
+    else anchor.after(banner);
     banner.hidden = false;
-    if (moveFocus) allowButton.focus();
+    if (moveFocus) banner.focus();
   };
 
   const hideBanner = () => {

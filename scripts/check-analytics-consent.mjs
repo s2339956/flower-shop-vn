@@ -221,7 +221,7 @@ assert.equal(main.localStorage.get("flower-shop-vn.analytics-consent"), "denied"
 assert.equal(main.window["ga-disable-G-W2RMKRVMKJ"], true, "拒絕後必須停用 GA4");
 
 await settingsButton.click();
-assert.equal(main.document.activeElement, banner.allowButton, "由頁尾開啟時焦點必須進入偏好介面");
+assert.equal(main.document.activeElement, banner, "由頁尾開啟時焦點必須進入偏好介面");
 await banner.allowButton.click();
 assert.equal(main.document.head.children.length, 1, "允許後必須載入一份 Google 標籤");
 assert.equal(main.document.activeElement, settingsButton, "關閉偏好介面後焦點必須回到頁尾按鈕");
