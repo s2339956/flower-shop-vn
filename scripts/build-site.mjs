@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { siteHeader, normalizeCatalog, responsiveImages, normalizeMetadata, workCodes, catalog, renderCatalog } from "./site-components.mjs";
+import { siteHeader, placeConsent, normalizeCatalog, responsiveImages, normalizeMetadata, workCodes, catalog, renderCatalog } from "./site-components.mjs";
 
 const SITE_URL = "https://flower-shop-vn.com";
 const ROOT = process.cwd();
@@ -99,7 +99,7 @@ function normalizeSiteShell(html, route) {
     .replace(/\s*<a class="skip-link"[^>]*>[\s\S]*?<\/a>\s*/g, '\n')
     // GA4 事件使用建置器產生的作品白名單；不讓網址參數直接成為可追蹤的作品編號。
     .replace(/<body(?:\s+data-work-codes="[^"]*")?(?:\s+data-work-count="\d+")?>\s*/, `<body data-work-codes="${workCodes.join(",")}" data-work-count="${workCodes.length}">\n  <a class="skip-link" href="#main-content">跳至主要內容</a>\n  `);
-  return shared.replace(
+  return placeConsent(shared, route).replace(
     /\s*<\/body>\s*<\/html>\s*$/,
     `\n\n${siteFooter()}\n\n${floatingContact()}\n</body>\n</html>\n`,
   );

@@ -13,6 +13,42 @@ export function siteHeader(route) {
   return `<header class="site-header"><div class="container header-inner"><a class="brand" href="/"><span class="brand-mark">花</span><span class="brand-text"><strong>越南花禮代訂所</strong><span>Flower Shop VN</span></span></a><button class="nav-toggle" type="button" aria-label="切換導覽" aria-expanded="false" aria-controls="site-navigation" data-nav-toggle><span></span><span></span><span></span></button><nav class="site-nav" id="site-navigation" aria-label="主選單" data-nav>${navItems.map(([url, label]) => `<a href="${url}"${route === url ? ' aria-current="page"' : ''}>${label}</a>`).join('')}<a href="/contact/" class="nav-cta"${route === '/contact/' ? ' aria-current="page"' : ''}>立即諮詢</a></nav></div></header>`;
 }
 
+// 將提示放進初始 HTML。只在初訪顯示，不為已表態或停用腳本的訪客留下空位。
+const consentPrompt = `<aside class="analytics-consent" aria-label="網站分析偏好" aria-describedby="analytics-consent-description" tabindex="-1" hidden>
+    <p id="analytics-consent-description">允許 Google Analytics 4 分析瀏覽與聯絡互動嗎？<span>廣告追蹤維持關閉。<a href="/ordering-policy/">隱私說明</a></span></p>
+    <div class="analytics-consent-actions">
+      <button type="button" data-analytics-deny>暫不允許</button>
+      <button type="button" data-analytics-allow>允許分析</button>
+    </div>
+  </aside><script data-consent-init>
+  (() => {
+    const banner = document.currentScript.previousElementSibling;
+    const key = "flower-shop-vn.analytics-consent";
+    let choice;
+    try { choice = localStorage.getItem(key); } catch {}
+    if (choice === "granted" || choice === "denied") return;
+    if (location.pathname === "/contact/" && location.hash === "#inquiry") banner.dataset.inquiry = "";
+    else banner.hidden = false;
+    // 主腳本還在下載時也能選擇，實際的標籤載入仍由主腳本驗證。
+    banner.onclick = event => {
+      if (!event.target.matches("[data-analytics-allow], [data-analytics-deny]")) return;
+      const value = event.target.hasAttribute("data-analytics-allow") ? "granted" : "denied";
+      try { localStorage.setItem(key, value); } catch { banner.earlyChoice = value; }
+      banner.hidden = true;
+    };
+  })();
+  </script>`;
+
+export function placeConsent(html, route) {
+  // 重建時先移除先前產生的提示，再依原有三種頁面結構插入。
+  const clean = html.replace(/<aside class="analytics-consent"[\s\S]*?<\/aside><script data-consent-init>[\s\S]*?<\/script>/g, "");
+  const anchor = route === "/" ? /<div class="hero-metrics">[\s\S]*?<\/div>\s*<\/div>/
+    : route.startsWith("/gallery/") && route !== "/gallery/" ? /<div class="container work-detail-heading">[\s\S]*?<div class="button-row">[\s\S]*?<\/div>/
+    : /<h1[^>]*>[\s\S]*?<\/h1>\s*<p[^>]*>[\s\S]*?<\/p>/;
+  if (!anchor.test(clean)) throw new Error(`${route} 找不到分析偏好提示的位置`);
+  return clean.replace(anchor, value => value + consentPrompt);
+}
+
 // 原始 URL 留在 data-image-source；重跑建置仍從原圖取得候選圖，不連續壓縮。
 export function responsiveImages(html, route) {
   let preload = '';

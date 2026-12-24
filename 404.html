@@ -8,8 +8,8 @@
   <meta name="robots" content="noindex,follow">
   <meta name="author" content="Flower Shop VN">
   <link rel="icon" type="image/x-icon" href="/images/favicon_io/favicon.ico">
-  <link rel="stylesheet" href="/assets/versioned/main-0e8a45fc5521.css">
-  <script src="/assets/versioned/main-909f7b07da61.js" defer></script>
+  <link rel="stylesheet" href="/assets/versioned/main-018bc4854f9c.css">
+  <script src="/assets/versioned/main-3405e63b42c5.js" defer></script>
 </head>
 <body data-work-codes="R048,R049,R050,R045,R046,R047,B021,R040,R041,R042,B019,B020,R043,R044,B018,R039,R035,R036,R037,R038,B017,R022,R023,R024,B009,R025,R026,B010,B011,R027,R028,R029,B012,B013,B014,B015,R030,R031,R032,R033,B016,R034,R003,R004,R005,R006,B002,R007,B003,B004,R008,R009,R010,R011,B005,R012,R013,R014,B006,B007,R015,B008,R016,R017,R018,R019,R020,R021,B001,R001,R002,V001,M011,M012,M010,M007,M008,M009,M001,M002,M003,M004,M005,M006,F013,F014,F015,F016,F001,F002,F003,F004,F005,F006,F007,F008,F009,F010,F011,F012,O001,O002,O003,O004,O005,O006,O007,O008,O009" data-work-count="109">
   <a class="skip-link" href="#main-content">跳至主要內容</a>
@@ -22,7 +22,30 @@
             <p class="not-found-code" aria-hidden="true">404</p>
             <span class="eyebrow">Page Not Found</span>
             <h1>找不到這個頁面</h1>
-            <p>網址可能輸入錯誤，或頁面已經移動。你可以返回首頁繼續瀏覽，也能直接聯絡中文客服詢問越南送花服務。</p>
+            <p>網址可能輸入錯誤，或頁面已經移動。你可以返回首頁繼續瀏覽，也能直接聯絡中文客服詢問越南送花服務。</p><aside class="analytics-consent" aria-label="網站分析偏好" aria-describedby="analytics-consent-description" tabindex="-1" hidden>
+    <p id="analytics-consent-description">允許 Google Analytics 4 分析瀏覽與聯絡互動嗎？<span>廣告追蹤維持關閉。<a href="/ordering-policy/">隱私說明</a></span></p>
+    <div class="analytics-consent-actions">
+      <button type="button" data-analytics-deny>暫不允許</button>
+      <button type="button" data-analytics-allow>允許分析</button>
+    </div>
+  </aside><script data-consent-init>
+  (() => {
+    const banner = document.currentScript.previousElementSibling;
+    const key = "flower-shop-vn.analytics-consent";
+    let choice;
+    try { choice = localStorage.getItem(key); } catch {}
+    if (choice === "granted" || choice === "denied") return;
+    if (location.pathname === "/contact/" && location.hash === "#inquiry") banner.dataset.inquiry = "";
+    else banner.hidden = false;
+    // 主腳本還在下載時也能選擇，實際的標籤載入仍由主腳本驗證。
+    banner.onclick = event => {
+      if (!event.target.matches("[data-analytics-allow], [data-analytics-deny]")) return;
+      const value = event.target.hasAttribute("data-analytics-allow") ? "granted" : "denied";
+      try { localStorage.setItem(key, value); } catch { banner.earlyChoice = value; }
+      banner.hidden = true;
+    };
+  })();
+  </script>
             <div class="button-row"><a class="button button-primary" href="/">返回首頁</a><a class="button button-secondary" href="/services/">查看送花服務</a><a class="button button-secondary" href="/contact/">聯絡中文客服</a></div>
           </div>
         </div>

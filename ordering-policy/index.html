@@ -19,8 +19,8 @@
   <meta name="twitter:description" content="越南送花報價確認、付款、變更、配送與個人資料使用說明。">
   <meta name="twitter:image" content="https://flower-shop-vn.com/images/gallery/2026/workshop-red-rose-bouquets.jpg">
   <link rel="icon" type="image/x-icon" href="/images/favicon_io/favicon.ico">
-  <link rel="stylesheet" href="/assets/versioned/main-0e8a45fc5521.css">
-  <script src="/assets/versioned/main-909f7b07da61.js" defer></script>
+  <link rel="stylesheet" href="/assets/versioned/main-018bc4854f9c.css">
+  <script src="/assets/versioned/main-3405e63b42c5.js" defer></script>
   <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"訂購、變更與個資說明","url":"https://flower-shop-vn.com/ordering-policy/","description":"Flower Shop VN 越南送花的報價、付款、變更、配送與個人資料使用說明。","inLanguage":"zh-Hant","dateModified":"2026-11-06"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首頁","item":"https://flower-shop-vn.com/"},{"@type":"ListItem","position":2,"name":"訂購與個資說明","item":"https://flower-shop-vn.com/ordering-policy/"}]},{"@type":"Organization","@id":"https://flower-shop-vn.com/#organization","name":"越南花禮代訂所 Flower Shop VN","url":"https://flower-shop-vn.com/","logo":"https://flower-shop-vn.com/images/favicon_io/android-chrome-512x512.png"}]}
 </script>
@@ -37,7 +37,30 @@
           <div class="page-hero-copy">
             <span class="eyebrow">Order Policy</span>
             <h1>訂購前先確認報價、變更與資料使用方式</h1>
-            <p>花材、配送與跨國聯絡都可能受到當地條件影響。本頁整理網站已公開的資訊與下單前確認清單，不是完整交易條款；每筆訂單仍以客服書面確認的內容為準。</p>
+            <p>花材、配送與跨國聯絡都可能受到當地條件影響。本頁整理網站已公開的資訊與下單前確認清單，不是完整交易條款；每筆訂單仍以客服書面確認的內容為準。</p><aside class="analytics-consent" aria-label="網站分析偏好" aria-describedby="analytics-consent-description" tabindex="-1" hidden>
+    <p id="analytics-consent-description">允許 Google Analytics 4 分析瀏覽與聯絡互動嗎？<span>廣告追蹤維持關閉。<a href="/ordering-policy/">隱私說明</a></span></p>
+    <div class="analytics-consent-actions">
+      <button type="button" data-analytics-deny>暫不允許</button>
+      <button type="button" data-analytics-allow>允許分析</button>
+    </div>
+  </aside><script data-consent-init>
+  (() => {
+    const banner = document.currentScript.previousElementSibling;
+    const key = "flower-shop-vn.analytics-consent";
+    let choice;
+    try { choice = localStorage.getItem(key); } catch {}
+    if (choice === "granted" || choice === "denied") return;
+    if (location.pathname === "/contact/" && location.hash === "#inquiry") banner.dataset.inquiry = "";
+    else banner.hidden = false;
+    // 主腳本還在下載時也能選擇，實際的標籤載入仍由主腳本驗證。
+    banner.onclick = event => {
+      if (!event.target.matches("[data-analytics-allow], [data-analytics-deny]")) return;
+      const value = event.target.hasAttribute("data-analytics-allow") ? "granted" : "denied";
+      try { localStorage.setItem(key, value); } catch { banner.earlyChoice = value; }
+      banner.hidden = true;
+    };
+  })();
+  </script>
             <p class="updated-at">最後更新：2026-11-06</p>
           </div>
         </div>

@@ -211,8 +211,20 @@ try {
   });
   await go('/gallery/');
   assert.ok(!requests.some(url => /googletagmanager|google-analytics/.test(url)));
+  // 只在本機測試環境建立假 Cookie；不得動到其他服務或其他評估 ID。
+  const cookieNames = () => page.evaluate(() => document.cookie.split('; ').map(pair => pair.split('=')[0]));
+  const seedCookies = () => page.evaluate(() => {
+    for (const name of ['_ga', '_ga_W2RMKRVMKJ', '_ga_OTHER', 'site_pref']) document.cookie = name + '=sample; Path=/';
+  });
+  const checkCleared = async () => {
+    const names = await cookieNames();
+    assert.ok(!names.includes('_ga') && !names.includes('_ga_W2RMKRVMKJ'), '拒絕或撤回後須清除本站 GA Cookie');
+    assert.ok(names.includes('_ga_OTHER') && names.includes('site_pref'), '不應清掉其他 Cookie');
+  };
   await deny.click();
+  await seedCookies();
   await go('/contact/?work=R048#inquiry');
+  await checkCleared();
   assert.equal(await banner.isVisible(), false);
   assert.equal(tags, 0);
   await settings.click();
@@ -222,8 +234,11 @@ try {
   await intercepted;
   assert.ok(await settings.evaluate(el => el === document.activeElement));
   assert.deepEqual(await events(), ['page_view']);
+  await seedCookies();
+  assert.ok((await cookieNames()).includes('_ga_W2RMKRVMKJ'));
   await settings.click();
   await deny.click();
+  await checkCleared();
   await page.evaluate(() => { navigator.clipboard.writeText = async () => {}; });
   await page.locator('[data-copy-inquiry]').click();
   assert.deepEqual(await events(), ['page_view'], '撤回後不得再計入複製');
@@ -234,11 +249,37 @@ try {
   assert.ok(!requests.some(url => /google-analytics/.test(url)));
   findings.push('首訪兩選項可見、跨頁拒絕、頁尾重新開啟與焦點還原、撤回及同頁重複允許正常');
 
+  // 暫停延遲主腳本，驗證提示在第一個版面就有正確尺寸，並非靠移動其他內容插入。
+  const early = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const firstVisit = await early.newPage();
+  let resume;
+  const paused = new Promise(resolve => { resume = resolve; });
+  await early.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(base).origin) return route.abort();
+    if (/\/main-[a-f0-9]+\.js$/.test(url.pathname)) await paused;
+    return route.continue();
+  });
+  try {
+    await firstVisit.goto(base + '/gallery/', { waitUntil: 'commit' });
+    await firstVisit.locator('[data-gallery-controls]').waitFor();
+    const top = () => firstVisit.locator('[data-gallery-controls]').evaluate(el => el.getBoundingClientRect().top);
+    const initial = await top();
+    assert.ok(await firstVisit.locator('.analytics-consent').isVisible(), '主腳本載入前須排好偏好提示');
+    resume();
+    await firstVisit.waitForLoadState('load');
+    assert.equal(await top(), initial, '偏好初始化不得推移分類與搜尋');
+  } finally {
+    resume();
+    await early.close();
+  }
+  findings.push('延遲腳本前後提示位置穩定，撤回與已拒絕回訪只清除本站 GA Cookie');
   const noJS = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const fallback = await noJS.newPage();
   await fallback.goto(base + '/gallery/');
   assert.equal(await fallback.locator('.portfolio-work').count(), workCodes.length);
   assert.equal(await fallback.locator('[data-work-search]').isVisible(), false);
+  assert.equal(await fallback.locator('.analytics-consent').isVisible(), false, '無腳本時不顯示無法操作的提示');
   assert.equal(await fallback.locator('nav[aria-label="作品分類"]').isVisible(), true);
   assert.equal(await fallback.locator('#work-R040 a[href*="/contact/"]').getAttribute('href'), '/contact/?work=R040#inquiry');
   await fallback.goto(base + '/contact/#inquiry');

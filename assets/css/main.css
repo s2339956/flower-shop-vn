@@ -956,20 +956,21 @@ nav[aria-label="作品分類"][hidden] {
 }
 
 @media (max-width: 640px) {
-  .page-hero:has(.gallery-notes) {
+  /* 解析頁首即套用作品集間距，不等後面的訂購提醒出現才重排。 */
+  .page-hero[data-gallery-hero] {
     padding-top: 7rem;
     padding-bottom: 1rem;
   }
 
-  .page-hero:has(.gallery-notes) .eyebrow {
+  .page-hero[data-gallery-hero] .eyebrow {
     display: none;
   }
 
-  .page-hero:has(.gallery-notes) .page-hero-grid {
+  .page-hero[data-gallery-hero] .page-hero-grid {
     gap: 0.8rem;
   }
 
-  .page-hero:has(.gallery-notes) h1 {
+  .page-hero[data-gallery-hero] h1 {
     margin: 0 0 0.5rem;
     font-size: clamp(1.7rem, 7.5vw, 2.1rem);
     line-height: 1.25;

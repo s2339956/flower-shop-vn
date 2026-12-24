@@ -92,6 +92,7 @@ function createEnvironment({
       return new FakeElement(tagName, this);
     },
     querySelector(selector) {
+      if (selector === ".analytics-consent") return this.banner;
       if (selector === 'link[rel="canonical"]') return this.canonical;
       if (selector === ".footer-grid > div:last-child") return this.footer;
       if (selector.startsWith("[data-ga4-id=")) {
@@ -113,6 +114,8 @@ function createEnvironment({
       return command === "copy" && fallbackCopy;
     },
   };
+  document.banner = new FakeElement("aside", document);
+  document.banner.innerHTML = "";
   document.body = new FakeElement("body", document);
   document.body.dataset.workCodes = bodyWorkCodes;
   if (bodyWorkCount !== null) document.body.dataset.workCount = bodyWorkCount;
@@ -145,6 +148,7 @@ function createEnvironment({
   const location = { pathname, search, hash };
   const replacedUrls = [];
   const window = {
+    addEventListener() {},
     location,
     isSecureContext: clipboard !== "fallback",
     history: {
@@ -206,7 +210,7 @@ const main = createEnvironment({
   inquiry: true,
 });
 await main.start();
-const banner = main.document.body.children[0];
+const banner = main.document.banner;
 const settingsButton = main.document.footer.children[0];
 assert.equal(banner.hidden, false, "首次造訪必須顯示分析偏好");
 assert.equal(main.document.head.children.length, 0, "未同意前不得載入 Google 標籤");
