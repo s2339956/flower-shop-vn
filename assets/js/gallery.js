@@ -2,6 +2,21 @@ document.addEventListener("DOMContentLoaded", () => {
   const cards = [...document.querySelectorAll(".portfolio-work[id^='work-']")];
   if (!cards.length) return;
 
+  // preload="none" 只限制影片本身。靠近畫面才載入清晰封面，避免和首張作品照爭用頻寬。
+  const posters = document.querySelectorAll("video[data-poster]");
+  if (posters.length && "IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        target.poster = target.dataset.poster;
+        observer.unobserve(target);
+      }
+    }, { rootMargin: "320px 0px" });
+    posters.forEach(video => observer.observe(video));
+  } else {
+    posters.forEach(video => { video.poster = video.dataset.poster; });
+  }
+
   const sections = [...document.querySelectorAll(".portfolio-section[id]")];
   const controls = document.querySelector("[data-gallery-controls]");
   const searchInput = document.querySelector("[data-work-search]");

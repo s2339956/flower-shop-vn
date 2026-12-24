@@ -10,10 +10,10 @@ const [base = 'http://127.0.0.1:4317', destination = 'dev-notes/performance/befo
 const out = path.resolve(destination);
 await mkdir(out, { recursive: true });
 const settings = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, latency: 150, downloadThroughput: 200000, uploadThroughput: 93750, cpuRate: 4, windowMs: 10000, runs: 3 };
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
 const results = [];
 try {
-  for (const route of ['/', '/gallery/', '/contact/', '/cities/hanoi/']) {
+  for (const route of ['/', '/gallery/', '/contact/', '/cities/hanoi/', '/gallery/R049/']) {
     const samples = [];
     for (let run = 0; run < settings.runs; run++) {
       // 每次使用新 context、關閉快取；資料只保留本機，不允許分析請求。
@@ -33,19 +33,24 @@ try {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: settings.cpuRate });
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
-      await page.goto(new URL(route, base).href, { waitUntil: 'commit' });
+      const response = await page.goto(new URL(route, base).href, { waitUntil: 'commit' });
+      if (!response.ok()) throw new Error(`${route} HTTP ${response.status()}`);
       await page.waitForTimeout(settings.windowMs);
       samples.push(await page.evaluate(() => {
         const resources = performance.getEntriesByType('resource').filter(r => r.startTime < 10000);
         const nav = performance.getEntriesByType('navigation')[0];
-        return { ...window.__vitals, bytes: resources.reduce((n, r) => n + r.transferSize, nav.transferSize), imageBytes: resources.filter(r => r.initiatorType === 'img').reduce((n, r) => n + r.transferSize, 0), requests: resources.length + 1, overflow: document.documentElement.scrollWidth > innerWidth, resources: resources.map(r => ({ url: new URL(r.name).pathname, type: r.initiatorType, bytes: r.transferSize })), images: [...document.images].filter(i => i.getBoundingClientRect().width).map(i => ({ src: i.currentSrc, natural: [i.naturalWidth, i.naturalHeight], display: [i.clientWidth, i.clientHeight], y: Math.round(i.getBoundingClientRect().y) })) };
+        // 瀏覽器將影片封面歸在 video；依實際圖片網址統計，避免少算首屏流量。
+        const images = resources.filter(r => new URL(r.name).pathname.startsWith('/images/') && r.initiatorType !== 'other');
+        const first = document.querySelector('main img[fetchpriority="high"]');
+        const firstImageMs = images.find(r => r.name === first?.currentSrc)?.responseEnd ?? null;
+        return { ...window.__vitals, firstImageMs, bytes: resources.reduce((n, r) => n + r.transferSize, nav.transferSize), imageBytes: images.reduce((n, r) => n + r.transferSize, 0), requests: resources.length + 1, overflow: document.documentElement.scrollWidth > innerWidth, resources: resources.map(r => ({ url: new URL(r.name).pathname, type: r.initiatorType, endMs: r.responseEnd, bytes: r.transferSize })), images: [...document.images].filter(i => i.getBoundingClientRect().width).map(i => ({ src: i.currentSrc, natural: [i.naturalWidth, i.naturalHeight], display: [i.clientWidth, i.clientHeight], y: Math.round(i.getBoundingClientRect().y) })) };
       }));
       samples.at(-1).errors = errors;
       if (run === 0) await page.screenshot({ path: path.join(out, `${route.replaceAll('/', '_') || 'home'}.png`) });
       await context.close();
     }
     const median = key => samples.map(s => s[key]).sort((a, b) => a - b)[1];
-    const item = { route, median: Object.fromEntries(['lcp', 'cls', 'bytes', 'imageBytes', 'requests'].map(k => [k, median(k)])), samples };
+    const item = { route, median: Object.fromEntries(['lcp', 'cls', 'firstImageMs', 'bytes', 'imageBytes', 'requests'].map(k => [k, median(k)])), samples };
     results.push(item);
     console.log(JSON.stringify({ route, ...item.median }));
   }

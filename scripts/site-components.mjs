@@ -15,7 +15,8 @@ export function siteHeader(route) {
 
 // 原始 URL 留在 data-image-source；重跑建置仍從原圖取得候選圖，不連續壓縮。
 export function responsiveImages(html, route) {
-  return html.replace(/<picture>\s*<source[^>]+>\s*(<img[^>]+>)\s*<\/picture>/g, '$1').replace(/<img\b([^>]+)>/g, (tag, attrs) => {
+  let preload = '';
+  const result = html.replace(/<picture>\s*<source[^>]+>\s*(<img[^>]+>)\s*<\/picture>/g, '$1').replace(/<img\b([^>]+)>/g, (tag, attrs) => {
     const fields = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
     let source = fields['data-image-source'] || fields.src;
     if (fields.fetchpriority === 'high' && source === '/images/gallery/2026/b001.webp' && !route.startsWith('/gallery/')) {
@@ -36,9 +37,16 @@ export function responsiveImages(html, route) {
       : route === '/' ? '(max-width: 640px) 70vw, (max-width: 980px) 45vw, 380px' : '(max-width: 640px) calc(100vw - 32px), (max-width: 980px) 60vw, 560px';
     fields.width = info.width;
     fields.height = info.height;
+    // 總覽的 JSON-LD 較長，讓瀏覽器提早得知首圖，沿用完全相同的選圖條件。
+    if (route === '/gallery/' && fields.fetchpriority === 'high' && !preload) {
+      preload = `  <link rel="preload" as="image" imagesrcset="${fields.srcset}" imagesizes="${fields.sizes}" fetchpriority="high">\n`;
+    }
     // src 放第一個，兼容原有素材稽核；保留 lazy、alt 與讀取優先順序。
     return `<img ${Object.entries(fields).map(([k, v]) => `${k}="${v}"`).join(' ')}>`;
   });
+  if (route !== '/gallery/') return result;
+  return result.replace(/^  <link rel="preload" as="image" imagesrcset="[^"]+" imagesizes="[^"]+" fetchpriority="high">\n/gm, '')
+    .replace('  <script type="application/ld+json">', preload + '$&');
 }
 
 export function renderCatalog(groups = catalog, detail = false) {
@@ -49,8 +57,13 @@ export function renderCatalog(groups = catalog, detail = false) {
       // 重用同款照片的候選。獨立頁可顯示較寬的影片，使用最大衍生圖。
       const variants = images[video.poster]?.variants;
       const cardPoster = detail ? undefined : variants?.find(image => image.width >= 640);
-      const poster = (cardPoster || variants?.at(-1))?.src || video.poster;
-      return `<figure class="work-video"><video controls playsinline preload="none" poster="${escape(poster)}" width="${video.width}" height="${video.height}" aria-label="${escape(video.label)}"><source src="${escape(video.src)}" type="${escape(video.type)}"><a href="${escape(video.src)}">下載${escape(video.label)}</a></video><figcaption>${escape(video.label)}</figcaption></figure>`;
+      const preview = cardPoster || variants?.at(-1);
+      const poster = preview?.src || video.poster;
+      // 用封面實際比例預留高度，透明底讓無腳本環境仍能看見背景圖與原生控制列。
+      const placeholder = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${preview?.width || video.width}' height='${preview?.height || video.height}'/%3E`;
+      const attributes = detail ? `poster="${escape(poster)}"` : `poster="${placeholder}" data-poster="${escape(poster)}"`;
+      const fallback = detail ? '' : `<noscript><style>#work-${work.id} video{background: #111 url("${escape(poster)}") center/contain no-repeat}</style></noscript>`;
+      return `<figure class="work-video">${fallback}<video controls playsinline preload="none" ${attributes} width="${video.width}" height="${video.height}" aria-label="${escape(video.label)}"><source src="${escape(video.src)}" type="${escape(video.type)}"><a href="${escape(video.src)}">下載${escape(video.label)}</a></video><figcaption>${escape(video.label)}</figcaption></figure>`;
     }).join('');
     return `<article class="case-card portfolio-work" id="work-${work.id}">${photo(work.photos[0], true)}<div class="case-card-body"><span class="case-category">${escape(work.kind)}</span><p class="work-code">作品 ${work.id}</p><h3>${escape(work.title)}</h3><p>${escape(work.description)}</p>${work.photos.length > 1 ? `<details class="work-angles"><summary>查看另一角度照片</summary>${work.photos.slice(1).map(p => photo(p, false)).join('')}</details>` : ''}${videos}<div class="button-row"><a class="button button-secondary" href="/contact/?work=${work.id}#inquiry">用這款詢價</a><a class="work-permalink" href="/gallery/${work.id}/">作品連結</a></div></div></article>`;
   }).join('\n')}</div></div></section>`).join('\n');

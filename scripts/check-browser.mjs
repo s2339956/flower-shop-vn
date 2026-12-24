@@ -9,7 +9,7 @@ const base = process.argv[2] || 'http://127.0.0.1:4318';
 // 每輪驗收可指定獨立目錄，保留先前原版與候選的證據。
 const output = process.argv[3] || 'dev-notes/browser';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
 const findings = [];
 const errors = [];
 const requests = [];
@@ -37,6 +37,26 @@ try {
   assert.equal(await page.locator('.portfolio-work').count(), workCodes.length);
   assert.equal(await page.locator('.portfolio-work img').count(), photoCount);
   await page.screenshot({ path: `${output}/gallery-mobile.png` });
+  // 分開核對封面與影片本體，避免只檢查 preload 屬性而漏掉首屏實際請求。
+  const videos = page.locator('.work-video video');
+  assert.equal(await videos.count(), catalog.flatMap(group => group.works.flatMap(work => work.videos || [])).length);
+  for (const video of await videos.all()) {
+    if (await video.evaluate(v => v.getBoundingClientRect().top > innerHeight + 320)) {
+      assert.ok((await video.getAttribute('poster')).startsWith('data:'), '遠離畫面時不應載入封面');
+    }
+  }
+  for (const video of await videos.all()) {
+    await video.scrollIntoViewIfNeeded();
+    await page.waitForFunction(v => v.getAttribute('poster') === v.dataset.poster, await video.elementHandle(), { timeout: 5000 });
+    await video.evaluate(async v => {
+      const image = new Image();
+      image.src = v.poster;
+      await image.decode();
+    });
+    assert.equal(await video.getAttribute('poster'), await video.getAttribute('data-poster'));
+  }
+  assert.ok(!requests.some(url => url.endsWith('.mp4')), '未播放前不應下載影片');
+  findings.push('作品總覽封面捲動載入並可解碼，未播放前無 MP4 請求');
   await page.locator('[data-gallery-filter="money-bouquets"]').click();
   assert.equal(await page.locator('.portfolio-work:visible').count(), 12);
   await page.locator('[data-gallery-filter="vase-arrangements"]').click();

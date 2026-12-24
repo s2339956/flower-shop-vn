@@ -25,6 +25,14 @@ for (const [source, info] of Object.entries(manifest)) {
   }
 }
 const gallery = await readFile('gallery/index.html', 'utf8');
+// 預載與實際選圖須一致，避免在手機上額外下載另一個尺寸。
+const firstPhoto = gallery.match(/<img [^>]*fetchpriority="high"[^>]*>/)?.[0];
+const preload = [...gallery.matchAll(/<link rel="preload" as="image"[^>]*>/g)];
+assert.ok(firstPhoto && preload.length === 1, '作品總覽只預載一張首圖');
+for (const attr of ['srcset', 'sizes']) {
+  const value = firstPhoto.match(new RegExp(` ${attr}="([^"]+)"`))?.[1];
+  assert.ok(value && preload[0][0].includes(`image${attr}="${value}"`), `預載的 ${attr} 必須與首圖相同`);
+}
 const rendered = [...gallery.matchAll(/data-image-source="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(rendered.sort(), catalog.flatMap(g => g.works.flatMap(w => w.photos.map(p => p.src))).sort(), '列表圖片必須與單一資料來源一致');
 // 列表與獨立頁都要保留原生影片控制，且影片不得增加圖片燈箱的圖片數。
@@ -44,7 +52,11 @@ for (const work of catalog.flatMap(group => group.works)) {
       assert.match(attrs, /\bcontrols(?:\s|$)/);
       assert.match(attrs, /\bplaysinline(?:\s|$)/);
       assert.match(attrs, /\bpreload="none"/);
-      const poster = attrs.match(/\bposter="([^"]+)"/)?.[1];
+      // 總覽不可搶先下載影片封面，獨立作品頁保留原生 poster。
+      const poster = html === gallery
+        ? attrs.match(/\sdata-poster="([^"]+)"/)?.[1]
+        : attrs.match(/\sposter="([^"]+)"/)?.[1];
+      if (html === gallery) assert.match(attrs, /\sposter="data:image\/svg\+xml,/);
       // 有衍生圖的影片使用同一作品的候選封面，無衍生圖時回退至原封面。
       const allowedPosters = manifest[video.poster]
         ? manifest[video.poster].variants.map(image => image.src) : [video.poster];
