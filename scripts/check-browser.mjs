@@ -40,10 +40,20 @@ try {
   // 分開核對封面與影片本體，避免只檢查 preload 屬性而漏掉首屏實際請求。
   const videos = page.locator('.work-video video');
   assert.equal(await videos.count(), catalog.flatMap(group => group.works.flatMap(work => work.videos || [])).length);
+  // 390px 首屏不得因 R049 進入舊的 320px 範圍，就多下載 640w 封面。
   for (const video of await videos.all()) {
-    if (await video.evaluate(v => v.getBoundingClientRect().top > innerHeight + 320)) {
-      assert.ok((await video.getAttribute('poster')).startsWith('data:'), '遠離畫面時不應載入封面');
-    }
+    // 作品照可能選到同一網址，依發起者區分原生封面和作品照。
+    assert.ok(await video.evaluate(v => !performance.getEntriesByType('resource').some(
+      r => r.initiatorType === 'video' && new URL(r.name).pathname === v.dataset.poster
+    )), '手機首屏提前要求影片封面');
+    assert.ok((await video.getAttribute('poster')).startsWith('data:'), '遠離畫面時不應載入封面');
+    await video.evaluate(async v => {
+      const preview = new Image();
+      const background = getComputedStyle(v).backgroundImage;
+      if (!background.startsWith('url("data:image/webp;base64,')) throw Error('缺少同款內嵌預覽');
+      preview.src = background.slice(5, -2);
+      await preview.decode();
+    });
   }
   for (const video of await videos.all()) {
     await video.scrollIntoViewIfNeeded();
@@ -56,7 +66,7 @@ try {
     assert.equal(await video.getAttribute('poster'), await video.getAttribute('data-poster'));
   }
   assert.ok(!requests.some(url => url.endsWith('.mp4')), '未播放前不應下載影片');
-  findings.push('作品總覽封面捲動載入並可解碼，未播放前無 MP4 請求');
+  findings.push('手機首屏無額外封面請求，內嵌預覽及捲動後的封面可解碼，未播放前無 MP4 請求');
   await page.locator('[data-gallery-filter="money-bouquets"]').click();
   assert.equal(await page.locator('.portfolio-work:visible').count(), 12);
   await page.locator('[data-gallery-filter="vase-arrangements"]').click();

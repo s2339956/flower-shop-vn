@@ -5,13 +5,15 @@ document.addEventListener("DOMContentLoaded", () => {
   // preload="none" 只限制影片本身。靠近畫面才載入清晰封面，避免和首張作品照爭用頻寬。
   const posters = document.querySelectorAll("video[data-poster]");
   if (posters.length && "IntersectionObserver" in window) {
+    // 390px 寬時首支影片距首屏約 210px，手機晚一點載入，桌機維持原距離。
+    const rootMargin = window.matchMedia("(max-width: 640px)").matches ? "96px 0px" : "320px 0px";
     const observer = new IntersectionObserver((entries) => {
       for (const { target, isIntersecting } of entries) {
         if (!isIntersecting) continue;
         target.poster = target.dataset.poster;
         observer.unobserve(target);
       }
-    }, { rootMargin: "320px 0px" });
+    }, { rootMargin });
     posters.forEach(video => observer.observe(video));
   } else {
     posters.forEach(video => { video.poster = video.dataset.poster; });

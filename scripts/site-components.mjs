@@ -55,14 +55,18 @@ export function renderCatalog(groups = catalog, detail = false) {
     // 影片是獨立補充，不包進照片連結，避免被既有圖片燈箱當成圖片。
     const videos = (work.videos || []).map(video => {
       // 重用同款照片的候選。獨立頁可顯示較寬的影片，使用最大衍生圖。
-      const variants = images[video.poster]?.variants;
+      const { variants, posterPreview } = images[video.poster] || {};
       const cardPoster = detail ? undefined : variants?.find(image => image.width >= 640);
       const preview = cardPoster || variants?.at(-1);
       const poster = preview?.src || video.poster;
       // 用封面實際比例預留高度，透明底讓無腳本環境仍能看見背景圖與原生控制列。
       const placeholder = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${preview?.width || video.width}' height='${preview?.height || video.height}'/%3E`;
-      const attributes = detail ? `poster="${escape(poster)}"` : `poster="${placeholder}" data-poster="${escape(poster)}"`;
-      const fallback = detail ? '' : `<noscript><style>#work-${work.id} video{background: #111 url("${escape(poster)}") center/contain no-repeat}</style></noscript>`;
+      // 背景在完整封面下載中或失敗時仍可見；獨立頁沿用原生封面。
+      if (!detail && !/^[A-Za-z0-9+/]+={0,2}$/.test(posterPreview || '')) {
+        throw new Error(`${work.id} 缺少有效封面預覽，請先執行 python3 scripts/optimize-images.py`);
+      }
+      const attributes = detail ? `poster="${escape(poster)}"` : `poster="${placeholder}" data-poster="${escape(poster)}" style="background: #111 url(data:image/webp;base64,${posterPreview}) center/contain no-repeat"`;
+      const fallback = detail ? '' : `<noscript><style>#work-${work.id} video{background: #111 url("${escape(poster)}") center/contain no-repeat !important}</style></noscript>`;
       return `<figure class="work-video">${fallback}<video controls playsinline preload="none" ${attributes} width="${video.width}" height="${video.height}" aria-label="${escape(video.label)}"><source src="${escape(video.src)}" type="${escape(video.type)}"><a href="${escape(video.src)}">下載${escape(video.label)}</a></video><figcaption>${escape(video.label)}</figcaption></figure>`;
     }).join('');
     // 總覽先列詢價與分享，避免直式影片把同一列的詢價鈕推到畫面外。

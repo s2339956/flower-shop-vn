@@ -1,5 +1,7 @@
 """產生不放大的 WebP 衍生圖；保留原圖，使用來源雜湊確保快取版本正確。"""
 from pathlib import Path
+from io import BytesIO
+import base64
 import hashlib
 import json
 from PIL import Image, ImageOps
@@ -7,6 +9,8 @@ from PIL import Image, ImageOps
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'images/responsive'
 OUTPUT.mkdir(parents=True, exist_ok=True)
+catalog = json.loads((ROOT / 'content/gallery.json').read_text())
+posters = {video['poster'] for group in catalog for work in group['works'] for video in work.get('videos', [])}
 manifest = {}
 for source in sorted((ROOT / 'images').rglob('*')):
     if not source.is_file() or source.suffix.lower() not in {'.jpg', '.jpeg', '.webp', '.png'}:
@@ -26,7 +30,14 @@ for source in sorted((ROOT / 'images').rglob('*')):
             if not target.exists():
                 resized.save(target, 'WEBP', quality=84, method=6, icc_profile=raw.info.get('icc_profile', b''))
             variants.append({'src': '/' + str(target.relative_to(ROOT)), 'width': size, 'height': resized.height, 'bytes': target.stat().st_size})
-        manifest['/' + str(source.relative_to(ROOT))] = {'width': width, 'height': height, 'originalBytes': len(original), 'sourceSha256': hashlib.sha256(original).hexdigest(), 'variants': variants}
+        url = '/' + str(source.relative_to(ROOT))
+        manifest[url] = {'width': width, 'height': height, 'originalBytes': len(original), 'sourceSha256': hashlib.sha256(original).hexdigest(), 'variants': variants}
+        # 只為影片封面內嵌微型同款圖，保留完整構圖，不增加首屏請求。
+        if url in posters:
+            image.thumbnail((64, 64), Image.Resampling.LANCZOS)
+            buffer = BytesIO()
+            image.save(buffer, 'WEBP', quality=50, method=6)
+            manifest[url]['posterPreview'] = base64.b64encode(buffer.getvalue()).decode('ascii')
 
 (ROOT / 'content/image-manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 print(json.dumps({'sources': len(manifest), 'variants': sum(len(v['variants']) for v in manifest.values()), 'note': '原圖未修改；衍生圖按需下載，不代表單頁傳輸量。'}, ensure_ascii=False))
@@ -35,7 +46,7 @@ print(json.dumps({'sources': len(manifest), 'variants': sum(len(v['variants']) f
 social_output = ROOT / 'images/social'
 social_output.mkdir(parents=True, exist_ok=True)
 work_social = {}
-for group in json.loads((ROOT / 'content/gallery.json').read_text()):
+for group in catalog:
     for work in group['works']:
         source = ROOT / work['photos'][0]['src'].split('?')[0].lstrip('/')
         digest = hashlib.sha256(source.read_bytes() + b'jpeg-q88-max1200-v1').hexdigest()[:12]

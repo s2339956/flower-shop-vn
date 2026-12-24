@@ -56,7 +56,12 @@ for (const work of catalog.flatMap(group => group.works)) {
       const poster = html === gallery
         ? attrs.match(/\sdata-poster="([^"]+)"/)?.[1]
         : attrs.match(/\sposter="([^"]+)"/)?.[1];
-      if (html === gallery) assert.match(attrs, /\sposter="data:image\/svg\+xml,/);
+      if (html === gallery) {
+        assert.match(attrs, /\sposter="data:image\/svg\+xml,/);
+        // 即使捲動快過下載速度，也不能誤用另一款的照片墊底。
+        const preview = manifest[video.poster].posterPreview;
+        assert.ok(preview && attrs.includes(`url(data:image/webp;base64,${preview})`), `${work.id} 缺少同款預覽`);
+      }
       // 有衍生圖的影片使用同一作品的候選封面，無衍生圖時回退至原封面。
       const allowedPosters = manifest[video.poster]
         ? manifest[video.poster].variants.map(image => image.src) : [video.poster];

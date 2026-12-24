@@ -43,14 +43,14 @@ try {
         const images = resources.filter(r => new URL(r.name).pathname.startsWith('/images/') && r.initiatorType !== 'other');
         const first = document.querySelector('main img[fetchpriority="high"]');
         const firstImageMs = images.find(r => r.name === first?.currentSrc)?.responseEnd ?? null;
-        return { ...window.__vitals, firstImageMs, bytes: resources.reduce((n, r) => n + r.transferSize, nav.transferSize), imageBytes: images.reduce((n, r) => n + r.transferSize, 0), requests: resources.length + 1, overflow: document.documentElement.scrollWidth > innerWidth, resources: resources.map(r => ({ url: new URL(r.name).pathname, type: r.initiatorType, endMs: r.responseEnd, bytes: r.transferSize })), images: [...document.images].filter(i => i.getBoundingClientRect().width).map(i => ({ src: i.currentSrc, natural: [i.naturalWidth, i.naturalHeight], display: [i.clientWidth, i.clientHeight], y: Math.round(i.getBoundingClientRect().y) })) };
+        return { ...window.__vitals, ttfb: nav.responseStart, firstImageMs, bytes: resources.reduce((n, r) => n + r.transferSize, nav.transferSize), imageBytes: images.reduce((n, r) => n + r.transferSize, 0), requests: resources.length + 1, overflow: document.documentElement.scrollWidth > innerWidth, resources: resources.map(r => ({ url: new URL(r.name).pathname, type: r.initiatorType, endMs: r.responseEnd, bytes: r.transferSize })), images: [...document.images].filter(i => i.getBoundingClientRect().width).map(i => ({ src: i.currentSrc, natural: [i.naturalWidth, i.naturalHeight], display: [i.clientWidth, i.clientHeight], y: Math.round(i.getBoundingClientRect().y) })) };
       }));
       samples.at(-1).errors = errors;
       if (run === 0) await page.screenshot({ path: path.join(out, `${route.replaceAll('/', '_') || 'home'}.png`) });
       await context.close();
     }
     const median = key => samples.map(s => s[key]).sort((a, b) => a - b)[1];
-    const item = { route, median: Object.fromEntries(['lcp', 'cls', 'firstImageMs', 'bytes', 'imageBytes', 'requests'].map(k => [k, median(k)])), samples };
+    const item = { route, median: Object.fromEntries(['lcp', 'cls', 'ttfb', 'firstImageMs', 'bytes', 'imageBytes', 'requests'].map(k => [k, median(k)])), samples };
     results.push(item);
     console.log(JSON.stringify({ route, ...item.median }));
   }
