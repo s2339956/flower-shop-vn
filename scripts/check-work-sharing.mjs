@@ -10,6 +10,8 @@ if (!process.argv.includes('--browser-only')) {
   for (const work of catalog.flatMap(group => group.works)) {
     const html = await readFile(`gallery/${work.id}/index.html`, 'utf8');
     assert.equal((html.match(/class="[^"]*portfolio-work/g) || []).length, 1, `${work.id} 應只顯示一件作品`);
+    // 分享頁的頁首與作品卡都應指向目前作品。
+    assert.equal(html.split(`href="/contact/?work=${work.id}#inquiry">用 ${work.id} 詢價</a>`).length - 1, 2);
     assert.ok(html.includes(`href="https://flower-shop-vn.com/gallery/${work.id}/"`), `${work.id} 缺少獨立 canonical`);
     const image = html.match(/property="og:image" content="([^"]+)"/)[1];
     assert.ok(image.includes(`/images/social/work-${work.id.toLowerCase()}-`), `${work.id} 分享圖應對應該作品`);
@@ -21,7 +23,7 @@ if (!process.argv.includes('--browser-only')) {
 
 const runtime = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE || '/opt/homebrew/lib/node_modules/@playwright/cli/node_modules/playwright-core/index.js'));
 const { chromium } = runtime.default || runtime;
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   await context.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());

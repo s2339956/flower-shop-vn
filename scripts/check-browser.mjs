@@ -88,6 +88,7 @@ try {
   await page.locator('#work-B006 > a').click();
   await dialog.getByRole('button', { name: /下一張/ }).click();
   assert.ok((await dialog.locator('img').getAttribute('src')).includes('b006-angle-2'));
+  assert.equal(await dialog.locator('a[href*="/contact/"]').innerText(), '用 B006 詢價');
   await page.keyboard.press('Escape');
   findings.push('作品分類、返回、搜尋、空結果、深連結、放大、另一角度、關閉焦點回復正常');
 
@@ -101,6 +102,42 @@ try {
   await page.unroute('**/images/gallery/2026/r040.webp');
   findings.push('放大圖片失敗提供原圖備援，複製拒絕提供正式作品網址');
 
+  // 以實際可見範圍驗證手機動線，避免只檢查元素存在卻仍要捲動。
+  for (const [width, height] of [[375, 812], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await go('/gallery/');
+    const first = page.locator('.portfolio-work').first();
+    const photo = await first.locator('img').first().boundingBox();
+    assert.ok(photo && photo.y + 100 <= height, `${width}px 首屏應露出至少 100px 作品照`);
+    const code = workCodes[0];
+    const ask = first.locator('a[href^="/contact/"]');
+    assert.equal(await ask.innerText(), `用 ${code} 詢價`);
+    await ask.click();
+    await page.waitForURL('**/contact/**');
+    await page.waitForFunction(() => location.hash === '#inquiry' && !location.search);
+    const controls = page.locator('[data-selected-work], [data-copy-inquiry], #inquiry a[target="_blank"]');
+    assert.equal(await controls.count(), 4);
+    for (const control of await controls.all()) {
+      const box = await control.boundingBox();
+      assert.ok(box && box.y >= 96 && box.y + box.height <= height, `${width}px 作品、複製與兩個客服入口應同屏`);
+    }
+    await page.reload();
+    const text = page.locator('[data-inquiry-template]');
+    assert.ok((await text.inputValue()).includes(code), '重整後應保留白名單作品碼');
+    assert.doesNotMatch(await text.inputValue(), /收件人姓名|收件人電話|完整地址/);
+    await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copied = value; }; });
+    await page.locator('[data-copy-inquiry]').click();
+    assert.equal(await page.evaluate(() => window.copied), await text.inputValue());
+    const edited = (await text.inputValue()).replace('送花用途：', '送花用途：生日');
+    await text.fill(edited);
+    await page.locator('[data-add-delivery]').click();
+    assert.ok((await text.inputValue()).startsWith(edited), '補欄位不得清除初詢內容');
+    assert.match(await text.inputValue(), /完整地址：[\s\S]*收件人電話：[\s\S]*卡片內容：/);
+    await page.locator('[data-copy-inquiry]').click();
+    assert.equal(await page.evaluate(() => window.copied), await text.inputValue());
+  }
+  findings.push('375、390px 首屏花照、作品碼與雙渠道同屏、重整、短版及補欄位模擬複製正常');
+
   await go('/contact/?work=R040#inquiry');
   assert.ok((await page.locator('[data-inquiry-template]').inputValue()).includes('R040（https://flower-shop-vn.com/gallery/R040/）'));
   assert.ok((await page.locator('[data-selected-work]').innerText()).includes('R040'));
@@ -108,6 +145,7 @@ try {
   await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
   await page.locator('[data-copy-inquiry]').click();
   assert.ok((await page.locator('[data-copy-status]').innerText()).includes('手動複製'));
+  assert.ok(await page.locator('[data-inquiry-template]').evaluate(e => e.selectionStart === 0 && e.selectionEnd === e.value.length));
   await go('/contact/?work=M999#inquiry');
   assert.ok(!(await page.locator('[data-inquiry-template]').inputValue()).includes('M999'));
   assert.ok((await page.locator('[data-copy-status]').innerText()).includes('找不到'));
@@ -129,6 +167,8 @@ try {
   assert.equal(await fallback.locator('[data-work-search]').isVisible(), false);
   assert.equal(await fallback.locator('nav[aria-label="作品分類"]').isVisible(), true);
   assert.equal(await fallback.locator('#work-R040 a[href*="/contact/"]').getAttribute('href'), '/contact/?work=R040#inquiry');
+  await fallback.goto(base + '/contact/#inquiry');
+  assert.match(await fallback.locator('[data-inquiry-template]').inputValue(), /收件人姓名：[\s\S]*卡片內容：/);
   await fallback.goto(base + '/faq/');
   await fallback.locator('details.faq-item summary').first().click();
   assert.equal(await fallback.locator('details.faq-item').first().evaluate(e => e.open), true);

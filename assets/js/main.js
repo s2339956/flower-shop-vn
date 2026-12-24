@@ -34,12 +34,14 @@ let analyticsQuerySanitized = !window.location?.search;
 function consumeInitialWorkQuery() {
   const search = window.location?.search || "";
   const work = new URLSearchParams(search).get("work");
-  if (!search) return work;
+  // 只在這筆聯絡頁歷史紀錄保留公開作品碼，重整後仍要通過模板白名單。
+  const inquiry = window.location.pathname === "/contact/" && window.location.hash === "#inquiry";
+  if (!search) return inquiry ? window.history?.state?.inquiryWork : null;
 
   analyticsQuerySanitized = false;
   try {
     window.history?.replaceState(
-      window.history.state,
+      inquiry ? { ...window.history.state, inquiryWork: getKnownWorkCodes().has(work) ? work : null } : window.history.state,
       "",
       `${window.location.pathname || ""}${window.location.hash || ""}`,
     );
@@ -421,21 +423,50 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 只帶入作品清單中的編號；內容留在詢價欄位，由客戶自行複製給客服。
   if (inquiryTemplate) {
+    // 靜態版保留完整模板，啟用腳本後以空行分隔初詢與正式確認的欄位。
+    const addDelivery = document.querySelector("[data-add-delivery]");
+    const [initial, delivery] = inquiryTemplate.value.split("\n\n");
+    // 只有詢價卡出現在畫面時才收起手機浮動鈕，捲離後恢復快速聯絡。
+    const floating = document.querySelector(".floating-contact");
+    if (floating && "IntersectionObserver" in window) {
+      new IntersectionObserver(([entry]) => {
+        floating.classList.toggle("inquiry-visible", entry.isIntersecting);
+      }).observe(document.querySelector(".inquiry-template"));
+    }
+    if (addDelivery && delivery) {
+      inquiryTemplate.value = initial;
+      addDelivery.hidden = false;
+      addDelivery.addEventListener("click", () => {
+        const start = inquiryTemplate.value.length + 1;
+        inquiryTemplate.value += `\n${delivery}`;
+        addDelivery.hidden = true;
+        copyStatus.textContent = "已補上收件欄位，填好後請重新複製。";
+        inquiryTemplate.focus();
+        const address = start + delivery.split("\n")[0].length;
+        inquiryTemplate.setSelectionRange(address, address);
+        inquiryTemplate.scrollTop = inquiryTemplate.scrollHeight;
+      });
+    }
+
     const work = requestedWork;
     const workCodes = (inquiryTemplate.dataset.workCodes || "").split(",").filter(Boolean);
     if (work && workCodes.includes(work)) {
       inquiryTemplate.value = inquiryTemplate.value.replace(
         "作品編號或參考連結：",
-        `作品編號或參考連結：${work}（https://flower-shop-vn.com/gallery/${work}/）`,
+        `想詢問 ${work}（https://flower-shop-vn.com/gallery/${work}/）`,
       );
 
       if (selectedWork) {
         selectedWork.hidden = false;
-        selectedWork.textContent = `已選作品 ${work}：`;
+        if (copyInquiry) copyInquiry.textContent = "複製這款詢價";
+        selectedWork.textContent = "已選作品 ";
         const workLink = document.createElement("a");
         workLink.href = `/gallery/${work}/`;
-        workLink.textContent = `查看作品 ${work}`;
-        selectedWork.append(" ", workLink);
+        workLink.textContent = work;
+        const chooseAgain = document.createElement("a");
+        chooseAgain.href = "/gallery/";
+        chooseAgain.textContent = "重新選款";
+        selectedWork.append(workLink, "　", chooseAgain);
       }
     } else if (work && copyStatus && workCodes.length) {
       // 不回顯未驗證的 query 字串，只提供可理解的錯誤與回到作品頁的方向。
@@ -445,6 +476,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 詢價內容只在瀏覽器內複製，不會由網站收集或傳送。
   if (inquiryTemplate && copyInquiry && copyStatus) {
+    inquiryTemplate.addEventListener("input", () => { copyStatus.textContent = ""; });
     copyInquiry.addEventListener("click", async () => {
       try {
         if (navigator.clipboard?.writeText && window.isSecureContext) {
@@ -454,10 +486,12 @@ document.addEventListener("DOMContentLoaded", () => {
           inquiryTemplate.select();
           if (!document.execCommand("copy")) throw new Error("瀏覽器拒絕複製");
         }
-        copyStatus.textContent = "已複製詢價內容，可直接貼到 LINE 或 Zalo。";
+        copyStatus.textContent = "已複製，請到 LINE 或 Zalo 貼上。";
         if (analyticsPage?.pathname === "/contact/") sendAnalyticsEvent("inquiry_copy", {});
       } catch {
-        copyStatus.textContent = "無法自動複製，請選取上方文字後手動複製。";
+        inquiryTemplate.focus();
+        inquiryTemplate.select();
+        copyStatus.textContent = "無法自動複製，請手動複製已選取的文字。";
       }
     });
   }

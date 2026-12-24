@@ -65,7 +65,9 @@ export function renderCatalog(groups = catalog, detail = false) {
       const fallback = detail ? '' : `<noscript><style>#work-${work.id} video{background: #111 url("${escape(poster)}") center/contain no-repeat}</style></noscript>`;
       return `<figure class="work-video">${fallback}<video controls playsinline preload="none" ${attributes} width="${video.width}" height="${video.height}" aria-label="${escape(video.label)}"><source src="${escape(video.src)}" type="${escape(video.type)}"><a href="${escape(video.src)}">下載${escape(video.label)}</a></video><figcaption>${escape(video.label)}</figcaption></figure>`;
     }).join('');
-    return `<article class="case-card portfolio-work" id="work-${work.id}">${photo(work.photos[0], true)}<div class="case-card-body"><span class="case-category">${escape(work.kind)}</span><p class="work-code">作品 ${work.id}</p><h3>${escape(work.title)}</h3><p>${escape(work.description)}</p>${work.photos.length > 1 ? `<details class="work-angles"><summary>查看另一角度照片</summary>${work.photos.slice(1).map(p => photo(p, false)).join('')}</details>` : ''}${videos}<div class="button-row"><a class="button button-secondary" href="/contact/?work=${work.id}#inquiry">用這款詢價</a><a class="work-permalink" href="/gallery/${work.id}/">作品連結</a></div></div></article>`;
+    // 總覽先列詢價與分享，避免直式影片把同一列的詢價鈕推到畫面外。
+    const actions = `<div class="button-row"><a class="button button-secondary" href="/contact/?work=${work.id}#inquiry">用 ${work.id} 詢價</a><a class="work-permalink" href="/gallery/${work.id}/">作品連結</a></div>`;
+    return `<article class="case-card portfolio-work" id="work-${work.id}">${photo(work.photos[0], true)}<div class="case-card-body"><span class="case-category">${escape(work.kind)}</span><p class="work-code">作品 ${work.id}</p><h3>${escape(work.title)}</h3><p>${escape(work.description)}</p>${work.photos.length > 1 ? `<details class="work-angles"><summary>查看另一角度照片</summary>${work.photos.slice(1).map(p => photo(p, false)).join('')}</details>` : ''}${detail ? videos + actions : actions + videos}</div></article>`;
   }).join('\n')}</div></div></section>`).join('\n');
 }
 
@@ -85,7 +87,7 @@ export function normalizeCatalog(html) {
 }
 
 export function galleryControls() {
-  return `<div class="container" data-gallery-controls><nav class="gallery-filters" aria-label="作品分類"><a href="/gallery/" role="button" data-gallery-filter="all" aria-pressed="true">全部作品 · ${workCodes.length}</a>${catalog.map(g => `<a href="#${g.id}" role="button" data-gallery-filter="${g.id}" aria-pressed="false">${escape(g.name)} · ${g.works.length}</a>`).join('')}</nav><div data-gallery-search hidden><label for="work-search">搜尋作品編號、花色或名稱</label><input id="work-search" type="search" data-work-search placeholder="例如 R040、粉色、玫瑰" autocomplete="off"></div><p data-gallery-status role="status" aria-live="polite">目前顯示 ${workCodes.length} 款作品。</p></div>`;
+  return `<div class="container" data-gallery-controls><nav class="gallery-filters" aria-label="作品分類"><a href="/gallery/" role="button" data-gallery-filter="all" aria-pressed="true">全部作品 · ${workCodes.length}</a>${catalog.map(g => `<a href="#${g.id}" role="button" data-gallery-filter="${g.id}" aria-pressed="false">${escape(g.name)} · ${g.works.length}</a>`).join('')}</nav><div data-gallery-search hidden><label for="work-search">搜尋作品編號、花色或名稱</label><input id="work-search" type="search" data-work-search placeholder="例如 R040、粉色、玫瑰" autocomplete="off"></div><p data-gallery-status hidden role="status" aria-live="polite">目前顯示 ${workCodes.length} 款作品。</p></div>`;
 }
 
 export function normalizeMetadata(html, route) {

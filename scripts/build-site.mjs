@@ -518,7 +518,7 @@ function renderWorkPage(group, work) {
   };
   return layout({ title, description, canonical: absoluteUrl(route), ogImage: image.src, ogType: 'website', gallery: true, schema,
     body: `<main class="work-detail">
-      <div class="container work-detail-heading"><div class="breadcrumbs"><a href="/">首頁</a><span>/</span><a href="/gallery/">作品參考</a><span>/</span><span>${work.id}</span></div><h1>${escapeHtml(work.id)} ${escapeHtml(work.title)}</h1><p>作品照片供款式參考，花材、花量、尺寸與包裝須於接單前確認；至少提前一天訂購，不接受配送日期當天才提出的新單，一律轉帳付款，訂單確認後不接受花材替換。<a href="/ordering-policy/">查看訂購與退款說明</a>。</p><div class="button-row"><a class="button button-primary" href="/contact/?work=${work.id}#inquiry">用這款詢價</a><a class="button button-secondary" href="/gallery/">查看全部作品</a></div></div>
+      <div class="container work-detail-heading"><div class="breadcrumbs"><a href="/">首頁</a><span>/</span><a href="/gallery/">作品參考</a><span>/</span><span>${work.id}</span></div><h1>${escapeHtml(work.id)} ${escapeHtml(work.title)}</h1><p>作品照片供款式參考，花材、花量、尺寸與包裝須於接單前確認；至少提前一天訂購，不接受配送日期當天才提出的新單，一律轉帳付款，訂單確認後不接受花材替換。<a href="/ordering-policy/">查看訂購與退款說明</a>。</p><div class="button-row"><a class="button button-primary" href="/contact/?work=${work.id}#inquiry">用 ${work.id} 詢價</a><a class="button button-secondary" href="/gallery/">查看全部作品</a></div></div>
       ${detailCard}
     </main>`
   }).replace(/(<meta property="og:image"[^>]+>)/, `$1\n  <meta property="og:image:type" content="image/jpeg">\n  <meta property="og:image:width" content="${image.width}">\n  <meta property="og:image:height" content="${image.height}">\n  <meta property="og:image:alt" content="${escapeHtml(work.title)}">`);

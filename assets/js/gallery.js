@@ -78,6 +78,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const setStatus = (visibleCount) => {
     if (!status) return;
+    // 全部作品的數量已在分類列，篩選後才另外顯示結果數。
+    status.hidden = activeFilter === "all" && !activeSearch && !activeWorkId;
     status.textContent = visibleCount
       ? `目前顯示 ${visibleCount} 款作品。`
       : "找不到符合條件的作品，請清除搜尋或改選分類。";
@@ -249,7 +251,6 @@ document.addEventListener("DOMContentLoaded", () => {
   originalLink.hidden = true;
   const inquiryLink = document.createElement("a");
   inquiryLink.className = "button button-primary";
-  inquiryLink.textContent = "用這款詢價";
   actions.append(copyButton, originalLink, inquiryLink);
 
   const copyStatus = document.createElement("p");
@@ -285,6 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
     originalLink.href = item.src;
     dialogImage.alt = item.alt;
     caption.textContent = `${item.work} · ${item.title}`;
+    inquiryLink.textContent = `用 ${item.work} 詢價`;
     inquiryLink.href = `/contact/?work=${item.work}#inquiry`;
     previousButton.disabled = currentIndex === 0;
     nextButton.disabled = currentIndex === visibleImages.length - 1;

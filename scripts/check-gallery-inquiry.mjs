@@ -13,14 +13,21 @@ const workCodes = inquiryTag.match(/\bdata-work-codes="([^"]+)"/)?.[1];
 assert.ok(workCodes, "詢價 textarea 必須有作品白名單");
 assert.deepEqual(new Set(workCodes.split(",")), new Set(codes), "詢價清單必須涵蓋全部作品");
 
+// 使用聯絡頁實際文字，避免測試樣本與顧客看到的欄位不同。
+const full = contact.split(inquiryTag)[1].split("</textarea>")[0];
+const [original, delivery] = full.split("\n\n");
+assert.match(delivery, /完整地址：[\s\S]*收件人電話：[\s\S]*卡片內容：/);
+assert.doesNotMatch(original, /收件人姓名|收件人電話|完整地址/);
 // 執行真正的頁面初始化；只略過與作品帶入無關的分析同意介面。
 for (const work of [...codes, "", "M999", "<script>alert(1)</script>"]) {
-  const template = { dataset: { workCodes }, value: "花色、款式或參考照片：\n作品編號或參考連結：\n收件人姓名：" };
-  const original = template.value;
+  const template = { dataset: { workCodes }, value: full };
   let initialize;
   const document = {
     addEventListener(_event, callback) { initialize = callback; },
-    querySelector(selector) { return selector === "[data-inquiry-template]" ? template : null; },
+    querySelector(selector) {
+      if (selector === "[data-add-delivery]") return { addEventListener() {} };
+      return selector === "[data-inquiry-template]" ? template : null;
+    },
     querySelectorAll() { return []; },
   };
   vm.runInNewContext(`${source}\ninitAnalyticsConsent = () => {};`, {
@@ -29,7 +36,8 @@ for (const work of [...codes, "", "M999", "<script>alert(1)</script>"]) {
   initialize();
   if (codes.includes(work)) {
     assert.ok(template.value.includes(`${work}（https://flower-shop-vn.com/gallery/${work}/）`), `${work} 未帶入作品連結`);
-    assert.ok(template.value.endsWith("收件人姓名："), "帶入作品不得覆寫其他詢價欄位");
+    assert.ok(template.value.endsWith(original.slice(original.indexOf("\n"))), "帶入作品不得覆寫其他詢價欄位");
+    assert.ok(gallery.includes(`href="/contact/?work=${work}#inquiry">用 ${work} 詢價</a>`), "作品按鈕須帶入同一編號");
   } else {
     assert.equal(template.value, original, "未知或惡意作品參數應忽略");
   }
