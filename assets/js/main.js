@@ -14,6 +14,8 @@ const REFERRER_ORIGINS = new Map([
   ["www.google.com", "https://www.google.com"],
   ["google.com.tw", "https://www.google.com"],
   ["www.google.com.tw", "https://www.google.com"],
+  ["google.com.vn", "https://www.google.com"],
+  ["www.google.com.vn", "https://www.google.com"],
   ["bing.com", "https://www.bing.com"],
   ["www.bing.com", "https://www.bing.com"],
   ["chatgpt.com", "https://chatgpt.com"],
@@ -83,15 +85,19 @@ function addInquiryOrigin(selector, key) {
 }
 
 function getReferrerParameters() {
+  // 只在同意後分類當頁來源，不保存原始路徑，也不跨頁回推同意前的來源。
+  const ignored = { page_referrer: "", ignore_referrer: true };
+  let referrerState = document.referrer ? "other" : "none";
   try {
     const referrer = new URL(document.referrer);
     if (referrer.protocol !== "https:" || referrer.port || referrer.username || referrer.password) throw new Error();
     const mappedOrigin = REFERRER_ORIGINS.get(referrer.hostname);
-    if (mappedOrigin) return { page_referrer: mappedOrigin };
+    if (mappedOrigin) return { referrer: { page_referrer: mappedOrigin }, referrerState: "recognized" };
+    if (referrer.origin === SITE_URL) referrerState = "internal";
   } catch {
     // 空白、格式錯誤或非白名單來源一律不傳送原始 referrer。
   }
-  return { page_referrer: "", ignore_referrer: true };
+  return { referrer: ignored, referrerState };
 }
 
 function getAnalyticsPage() {
@@ -120,7 +126,7 @@ function getAnalyticsPage() {
     return {
       location: canonical.href,
       pathname: canonical.pathname,
-      referrer: getReferrerParameters(),
+      ...getReferrerParameters(),
     };
   } catch {
     return null;
@@ -150,6 +156,7 @@ function getWorkInquiryCode(href, knownWorkCodes) {
       target.origin === SITE_URL
       && target.pathname === "/contact/"
       && target.hash === "#inquiry"
+      && target.searchParams.getAll("work").length === 1
       && knownWorkCodes.has(work)
     ) return work;
   } catch {
@@ -164,7 +171,7 @@ function sendAnalyticsEvent(name, parameters) {
     || window[ANALYTICS_DISABLE_KEY]
     || !analyticsPage
     || typeof window.gtag !== "function"
-    || !["contact_click", "work_inquiry", "inquiry_copy"].includes(name)
+    || !["contact_click", "work_inquiry", "inquiry_copy", "inquiry_start"].includes(name)
     || !parameters
     || typeof parameters !== "object"
     || Array.isArray(parameters)
@@ -205,7 +212,13 @@ function trackAnalyticsInteractions() {
       return;
     }
     const work = getWorkInquiryCode(href, knownWorkCodes);
-    if (work) sendAnalyticsEvent("work_inquiry", { work_code: work });
+    if (work) {
+      sendAnalyticsEvent("work_inquiry", { work_code: work });
+    } else if (link.getAttribute("data-inquiry-start") !== null
+      && /^\/contact\/(?:\?via=[a-z]+)?(?:#inquiry)?$/.test(href)) {
+      // 僅計明確詢價按鈕，排除導覽、異常作品碼及其他目的地。不傳 via。
+      sendAnalyticsEvent("inquiry_start", {});
+    }
   });
 }
 
@@ -315,6 +328,7 @@ function initAnalyticsConsent() {
     if (!pageViewSent) {
       window.gtag("event", "page_view", {
         send_to: ANALYTICS_ID,
+        referrer_state: page.referrerState,
         page_location: page.location,
         ...page.referrer,
       });

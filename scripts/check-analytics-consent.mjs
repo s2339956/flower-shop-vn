@@ -188,9 +188,10 @@ function createEnvironment({
     sendRaw(name, parameters) {
       context.__sendAnalyticsEvent(name, parameters);
     },
-    clickHref(href) {
+    clickHref(href, inquiryStart = false) {
       const anchor = new FakeElement("a", document);
       anchor.setAttribute("href", href);
+      if (inquiryStart) anchor.setAttribute("data-inquiry-start", "");
       document.listeners.click[0]({
         target: anchor,
         preventDefault() {
@@ -206,6 +207,31 @@ const eventCalls = (environment, name) => (environment.window.dataLayer || [])
 const normalize = (value) => JSON.parse(JSON.stringify(value));
 
 assert.ok(workCodes.length > 0, "測試必須從 catalog 取得現有作品白名單");
+
+// 只有明確的一般詢價按鈕可計數，導覽、非法作品與來源參數不能冒充詢價。
+const general = createEnvironment({ canonical: "https://flower-shop-vn.com/", pathname: "/" });
+await general.start();
+general.clickHref("/contact/", true);
+assert.equal(general.window.dataLayer, undefined);
+await general.document.banner.allowButton.click();
+for (const href of ["/contact/", "/contact/#inquiry", "/contact/?via=opening#inquiry"]) {
+  general.clickHref(href, true);
+}
+assert.equal(eventCalls(general, "inquiry_start").length, 3, "一般詢價按鈕各計一次");
+general.clickHref("/contact/");
+general.clickHref("/contact/?work=R045#inquiry", true);
+for (const href of ["/contact/?work=M999#inquiry", "/contact/?work=#inquiry", "/contact/?via=x&work=M999#inquiry",
+  "/contact/?work=R045&work=R046#inquiry", "/contact/#other", "/gallery/", "https://example.org/contact/"]) {
+  general.clickHref(href, true);
+}
+general.sendRaw("inquiry_start", { url: "PRIVATE_SENTINEL" });
+assert.equal(eventCalls(general, "work_inquiry").length, 1);
+assert.equal(eventCalls(general, "inquiry_start").length, 3, "一般入口、帶碼與非法連結須互斥");
+assert.deepEqual(Object.keys(eventCalls(general, "inquiry_start")[0][2]).sort(),
+  ["ignore_referrer", "page_location", "page_referrer", "send_to"]);
+await general.document.banner.denyButton.click();
+general.clickHref("/contact/", true);
+assert.equal(eventCalls(general, "inquiry_start").length, 3, "撤回後不得計入一般詢價");
 
 const main = createEnvironment({
   search: "?work=R040&utm_campaign=TOP_SECRET_SENTINEL",
@@ -260,6 +286,7 @@ assert.deepEqual(normalize(pageView[2]), {
   page_location: "https://flower-shop-vn.com/contact/",
   page_referrer: "",
   ignore_referrer: true,
+  referrer_state: "none",
 }, "手動 page_view 只能使用 canonical 與清理後 referrer");
 const unknownSourceContext = {
   send_to: "G-W2RMKRVMKJ",
@@ -399,6 +426,8 @@ const referrers = new Map([
   ["www.google.com", "https://www.google.com"],
   ["google.com.tw", "https://www.google.com"],
   ["www.google.com.tw", "https://www.google.com"],
+  ["google.com.vn", "https://www.google.com"],
+  ["www.google.com.vn", "https://www.google.com"],
   ["bing.com", "https://www.bing.com"],
   ["www.bing.com", "https://www.bing.com"],
   ["chatgpt.com", "https://chatgpt.com"],
@@ -414,6 +443,7 @@ for (const [hostname, expected] of referrers) {
   const environment = createEnvironment({ consent: "granted", referrer: `https://${hostname}/private/path?q=REFERRER_SENTINEL` });
   await environment.start();
   const parameters = eventCalls(environment, "page_view")[0][2];
+  assert.equal(parameters.referrer_state, "recognized");
   assert.equal(parameters.page_referrer, expected, `${hostname} 必須映射為固定 origin`);
   assert.equal(Object.hasOwn(parameters, "ignore_referrer"), false, "已知來源必須省略 ignore_referrer");
   const configParameters = environment.window.dataLayer.find((entry) => entry[0] === "config")[2];
@@ -431,7 +461,20 @@ for (const [hostname, expected] of referrers) {
   }, `${hostname} 的自訂事件必須使用固定 canonical/referrer 且省略 ignore_referrer`);
   assert.doesNotMatch(JSON.stringify(environment.window.dataLayer), /private|REFERRER_SENTINEL/, "referrer path/query 不得進入任何 GA 命令或事件");
 }
+// 第二頁才允許時不可回填搜尋來源，分類也不能暴露上一頁路徑。
+const late = createEnvironment({ referrer: "https://flower-shop-vn.com/gallery/?work=PRIVATE_SENTINEL" });
+await late.start();
+assert.equal(late.window.dataLayer, undefined);
+await late.document.banner.allowButton.click();
+const lateView = eventCalls(late, "page_view")[0][2];
+assert.equal(lateView.referrer_state, "internal");
+assert.equal(lateView.ignore_referrer, true);
+assert.equal(lateView.page_referrer, "");
+assert.doesNotMatch(JSON.stringify([late.window.dataLayer, [...late.localStorage]]), /PRIVATE_SENTINEL|gallery/);
+
 for (const referrer of [
+  "https://www.google.com.vn.evil.example/",
+  "https://www.google.com.vn:444/",
   "http://www.google.com/search",
   "https://www.google.com:444/search",
   "https://user:pass@www.google.com/search",
@@ -446,6 +489,7 @@ for (const referrer of [
     page_location: "https://flower-shop-vn.com/contact/",
     page_referrer: "",
     ignore_referrer: true,
+    referrer_state: "other",
   }, `不可信 referrer 必須清空：${referrer}`);
   assert.equal(JSON.stringify(environment.window.dataLayer).includes(referrer), false, `原始 referrer 不得進入任何 Google 命令：${referrer}`);
 }

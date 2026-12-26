@@ -39,9 +39,20 @@ const descriptions = new Set();
 const canonicals = new Set();
 const internalLinks = new Set();
 
+// 共用服務導覽與兩個聯絡管道也要涵蓋 404 頁。
+function checkFooter(html, file) {
+  const footer = one(html, /<footer class="site-footer">([\s\S]*?)<\/footer>/g, "頁尾", file);
+  assert.equal(footer.split('href="/services/opening-stand-vietnam/"').length - 1, 1, file + " 缺少開幕花架服務");
+  for (const [host, label] of [["line.me", "LINE"], ["zalo.me", "Zalo"]]) {
+    const links = [...footer.matchAll(/<a class="footer-contact-link" href="([^"]+)"[^>]*>.*?<\/span>([^<]+)<\/a>/g)];
+    assert.deepEqual(links.filter(a => new URL(a[1]).hostname === host).map(a => a[2]), ["用 " + label + " 詢價"], file + " 管道標示錯誤");
+  }
+}
+
 for (const filePath of pages) {
   const html = await readFile(filePath, "utf8");
   const relativePath = path.relative(ROOT, filePath);
+  checkFooter(html, relativePath);
   const expectedUrl = `${SITE_URL}${routeFor(filePath)}`;
 
   assert.doesNotMatch(html, /flower-shop-vn\.pages\.dev/, `${relativePath} 不得殘留舊 pages.dev 網域`);
@@ -273,6 +284,12 @@ assert.match(await readFile(path.join(ROOT, "services/opening-stand-vietnam/inde
 
 // Cloudflare Pages 會自動使用根目錄 404.html；錯誤頁不得進入搜尋索引。
 const notFound = await readFile(path.join(ROOT, "404.html"), "utf8");
+checkFooter(notFound, "404.html");
+const openingBody = (await readFile("services/opening-stand-vietnam/index.html", "utf8")).split("<main")[1].split("</main>")[0];
+for (const promise of ["5 個工作天", "前一天", "不接當日新單", "越南時間", "1,500 元起", "字牌", "轉帳"]) {
+  assert.ok(openingBody.includes(promise), "開幕服務主文缺少 " + promise);
+}
+assert.ok((await readFile("contact/index.html", "utf8")).includes("LINE 與 Zalo 使用不同"), "聯絡頁須說明管道差異");
 assert.match(notFound, /<html lang="zh-Hant">/, "404 頁語系必須是 zh-Hant");
 assert.match(notFound, /<meta name="robots" content="noindex,follow">/, "404 頁必須設定 noindex,follow");
 assert.doesNotMatch(notFound, /<link rel="canonical"/, "404 頁不得宣告 canonical");

@@ -384,6 +384,24 @@ try {
   assert.ok(!requests.some(url => /google-analytics/.test(url)));
   findings.push('首訪兩選項可見、跨頁拒絕、頁尾重新開啟與焦點還原、撤回及同頁重複允許正常');
 
+  // 測試時只擋導頁，不修改正式監聽。確認帶 via 的入口與一般導覽不會混計。
+  for (const route of ['/', '/services/opening-stand-vietnam/', '/cities/hanoi/', '/pricing/', '/gallery/']) {
+    await go(route);
+    await page.evaluate(() => document.addEventListener('click', e => {
+      if (e.target.closest('a')) e.preventDefault();
+    }, true));
+    await page.locator('header a.nav-cta').evaluate(a => a.click());
+    assert.deepEqual(await events(), ['page_view'], '一般導覽不可當詢價');
+    const button = page.locator('main a.button[href^="/contact/"]:not([href*="work="])').first();
+    await button.click();
+    assert.deepEqual(await events(), ['page_view', 'inquiry_start'], route + ' 一般詢價應計一次');
+    await page.locator('footer a[href*="line.me"]').click();
+    await page.locator('footer a[href*="zalo.me"]').click();
+    const channels = await page.evaluate(() => window.dataLayer.filter(x => x[1] === 'contact_click').map(x => x[2].channel));
+    assert.deepEqual(channels, ['line', 'zalo']);
+  }
+  findings.push('五頁一般詢價與導覽分流、LINE 和 Zalo 渠道正確');
+
   // 暫停延遲主腳本，驗證提示在第一個版面就有正確尺寸，並非靠移動其他內容插入。
   const early = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const firstVisit = await early.newPage();

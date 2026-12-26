@@ -45,6 +45,7 @@ function siteFooter() {
         <a href="/services/birthday-flowers-vietnam/">生日花束</a>
         <a href="/services/wedding-flowers-vietnam/">婚禮花禮</a>
         <a href="/services/funeral-flowers-vietnam/">喪禮花圈</a>
+        <a href="/services/opening-stand-vietnam/">開幕花架與花籃</a>
         <a href="/gallery/">作品參考</a>
       </div>
       <div>
@@ -58,8 +59,8 @@ function siteFooter() {
         <h3>聯絡與下單</h3>
         <a class="footer-contact-link" href="tel:+886916316950"><span class="footer-icon" aria-hidden="true">Tel</span>+886 916-316-950</a>
         <a class="footer-contact-link" href="mailto:s2339956@gmail.com"><span class="footer-icon" aria-hidden="true">@</span>s2339956@gmail.com</a>
-        <a class="footer-contact-link" href="https://line.me/ti/p/s2339956" target="_blank" rel="noopener noreferrer"><span class="footer-icon" aria-hidden="true">L</span>LINE</a>
-        <a class="footer-contact-link" href="https://zalo.me/0836058119" target="_blank" rel="noopener noreferrer"><span class="footer-icon" aria-hidden="true">Z</span>Zalo 0836058119</a>
+        <a class="footer-contact-link" href="https://line.me/ti/p/s2339956" target="_blank" rel="noopener noreferrer"><span class="footer-icon" aria-hidden="true">L</span>用 LINE 詢價</a>
+        <a class="footer-contact-link" href="https://zalo.me/0836058119" target="_blank" rel="noopener noreferrer"><span class="footer-icon" aria-hidden="true">Z</span>用 Zalo 詢價</a>
         <a class="footer-contact-link" href="${SHOPEE_GUIDE_URL}" target="_blank" rel="noopener noreferrer"><span class="footer-icon" aria-hidden="true">S</span>Shopee 訂購指引</a>
         <a class="footer-contact-link" href="https://www.threads.com/@s2339956" target="_blank" rel="noopener noreferrer"><span class="footer-icon" aria-hidden="true">Th</span>Threads</a>
       </div>
@@ -553,6 +554,8 @@ function withInquirySources(html, route) {
     || (route === "/gallery/" && source.category)
     || source.picks.some(id => route === `/gallery/${id}/`));
   const data = sources.length ? ` data-inquiry-sources="${escapeHtml(JSON.stringify(sources))}"` : "";
+  // 只標示未帶作品碼的主內容詢價按鈕，站內文字連結與導覽不列入。
+  html = html.replace(/(<a class="button button-(?:primary|secondary)" href="\/contact\/(?:#inquiry)?")>/g, "$1 data-inquiry-start>");
   return html.replace(/<main\b([^>]*)>/, (_, attrs) =>
     `<main${attrs.replace(/ data-inquiry-sources="[^"]*"/g, "")}${data}>`);
 }

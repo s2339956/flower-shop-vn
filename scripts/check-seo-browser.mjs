@@ -12,7 +12,7 @@ const measurementId = (await readFile(new URL('../assets/js/main.js', import.met
 assert.ok(measurementId, '必須能辨識正式程式的評估ID');
 const baseUrl = new URL(base);
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
 const attemptedCollect = [];
 let tagLoaded = false;
 const findings = [];
@@ -352,7 +352,10 @@ try {
   const channels = [];
   for (const parameters of attemptedEvents) {
     const customKeys = Object.keys(parameters).filter(key => /^epn?\./.test(key)).sort();
-    if (parameters.en === 'contact_click') {
+    if (parameters.en === 'page_view') {
+      assert.deepEqual(customKeys, ['ep.referrer_state']);
+      assert.equal(parameters['ep.referrer_state'], 'recognized');
+    } else if (parameters.en === 'contact_click') {
       assert.deepEqual(customKeys, ['ep.channel'], '聯絡事件只能有channel自訂欄位');
       channels.push(parameters['ep.channel']);
     } else if (parameters.en === 'work_inquiry') {
@@ -367,6 +370,29 @@ try {
   findings.push('真實頁面：作品預填、query清理、同意前零Google連線、固定事件、複製失敗與撤回停送通過');
 
   await context.close();
+
+  // 用真正的開幕頁按鈕檢查一般詢價。攔截導頁以便觀察批次，不傳送任何客戶資料。
+  const service = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const inquiryCollect = [], outside = [];
+  await installNetworkGate(service, { collect: inquiryCollect, unexpectedGoogle: outside, otherExternal: outside });
+  const opening = await service.newPage();
+  const servicePath = '/services/opening-stand-vietnam/';
+  await opening.goto(base + servicePath, { referer: 'https://www.google.com.vn/' });
+  await opening.locator('[data-analytics-allow]').click();
+  await opening.evaluate(() => document.addEventListener('click', e => e.preventDefault(), true));
+  const button = opening.locator('main a[data-inquiry-start]');
+  const observed = opening.waitForRequest(r => requestHasEvent(r, 'inquiry_start', 'https://flower-shop-vn.com' + servicePath), { timeout: 12000 });
+  await button.click();
+  await observed;
+  await opening.waitForTimeout(300);
+  const captured = parseEvents(inquiryCollect);
+  assert.deepEqual(captured.map(e => e.en), ['page_view', 'inquiry_start']);
+  assert.equal(captured[0]['ep.referrer_state'], 'recognized');
+  assert.ok(captured.every(e => e.dr === 'https://www.google.com' && !e.ir && e.dl === 'https://flower-shop-vn.com' + servicePath));
+  assert.deepEqual(Object.keys(captured[1]).filter(k => /^epn?\./.test(k)), []);
+  assert.deepEqual(outside, []);
+  await service.close();
+  findings.push('開幕頁真實 SDK：越南 Google 歸因、一般詢價一次、無參數或額外事件');
 
   // 真正換頁會重新初始化頁面；每個文件只可各送一筆canonical page_view。
   const navigationContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
