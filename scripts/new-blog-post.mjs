@@ -27,12 +27,7 @@ function normalizeSlug(value = "") {
     .toLowerCase()
     .replace(/['"]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .replace(/-{2,}/g, "-");
-}
-
-function frontMatterValue(value = "") {
-  return String(value).replaceAll('"', '\\"');
+    .replace(/^-+|-+$/g, "");
 }
 
 async function exists(filePath) {
@@ -78,14 +73,14 @@ async function main() {
   await mkdir(imageDir, { recursive: true });
 
   const markdown = `---
-title: ${frontMatterValue(title)}
-description: ${frontMatterValue(description)}
+title: ${JSON.stringify(title)}
+description: ${JSON.stringify(description)}
 slug: ${slug}
 date: ${date}
 updated: ${date}
-category: ${frontMatterValue(category)}
+category: ${JSON.stringify(category)}
 heroImage: ${heroImage}
-heroAlt: ${frontMatterValue(heroAlt)}
+heroAlt: ${JSON.stringify(heroAlt)}
 imageWidth: 1200
 imageHeight: 630
 draft: true

@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs';
 export const siteUrl = 'https://flower-shop-vn.com';
 export const catalog = JSON.parse(readFileSync(new URL('../content/gallery.json', import.meta.url), 'utf8'));
 const images = JSON.parse(readFileSync(new URL('../content/image-manifest.json', import.meta.url), 'utf8'));
+// 版本參數保留在頁面與作品資料中，只有查詢實體檔案清單時才去掉。
+const imageInfo = src => images[src?.split('?')[0]];
 const social = JSON.parse(readFileSync(new URL('../content/social-image.json', import.meta.url), 'utf8'));
-const pageDates = JSON.parse(readFileSync(new URL('../content/page-dates.json', import.meta.url), 'utf8'));
+// 頁面與 Sitemap 共用同一份手動維護的更新日，不以建置時間覆寫。
+export const pageDates = JSON.parse(readFileSync(new URL('../content/page-dates.json', import.meta.url), 'utf8'));
 export const workCodes = catalog.flatMap(group => group.works.map(work => work.id));
 export const escape = (value = '') => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
@@ -63,7 +66,7 @@ export function responsiveImages(html, route) {
       source = '/images/gallery/2026/r039.webp';
       fields.alt = '奶油色玫瑰・淡色網紗';
     }
-    const info = images[source?.split('?')[0]];
+    const info = imageInfo(source);
     if (!info) return tag;
     const fallback = info.variants.find(v => v.width >= 640) || info.variants.at(-1);
     fields.src = fallback.src;
@@ -111,7 +114,7 @@ export function renderCatalog(groups = catalog, detail = false) {
       // 總覽首圖由頁首依入口決定是否預載。原生 lazy 讓隱藏分類不會搶先下載。
       let content = `<img src="${escape(image.src)}" alt="${escape(image.alt)}" width="${image.width}" height="${image.height}" loading="${first && detail ? 'eager' : 'lazy'}" decoding="async"${first && (detail || (group.id === 'roses' && index === 0)) ? ' fetchpriority="high"' : ''}>`;
       if (!detail && first && group.id === 'opening-stands') {
-        const preview = images[image.src]?.pickPreview;
+        const preview = imageInfo(image.src)?.pickPreview;
         if (!preview) throw new Error(`${work.id} 缺少花架預覽，請重新產生圖片清單。`);
         // 不支援 scripting 或關閉腳本時，直接使用 img 的原生響應式圖片。
         content = `<picture class="stand-preview"><source media="(scripting: enabled)" srcset="data:image/webp;base64,${preview}">${content}</picture>`;
@@ -121,7 +124,7 @@ export function renderCatalog(groups = catalog, detail = false) {
     // 影片是獨立補充，不包進照片連結，避免被既有圖片燈箱當成圖片。
     const videos = (work.videos || []).map(video => {
       // 重用同款照片的候選。獨立頁可顯示較寬的影片，使用最大衍生圖。
-      const { variants, posterPreview } = images[video.poster] || {};
+      const { variants, posterPreview } = imageInfo(video.poster) || {};
       const cardPoster = detail ? undefined : variants?.find(image => image.width >= 640);
       const preview = cardPoster || variants?.at(-1);
       const poster = preview?.src || video.poster;
@@ -150,9 +153,10 @@ export function renderWorkPicks(html) {
     const cards = ids.map(id => {
       const work = works.find(item => item.id === id);
       const photo = work?.photos[0];
-      if (!photo || !images[photo.src]) throw new Error(`找不到精選作品或縮圖：${id}`);
+      const info = imageInfo(photo?.src);
+      if (!info) throw new Error(`找不到精選作品或縮圖：${id}`);
       // 手機先顯示同款小圖。未啟用腳本或不支援 scripting 時，直接使用原生響應式圖片。
-      const preview = images[photo.src].pickPreview;
+      const preview = info.pickPreview;
       const thumb = preview ? `<source media="(max-width: 640px) and (scripting: enabled)" srcset="data:image/webp;base64,${preview}">` : '';
       const title = escape(work.title.split('・')[0]);
       return `<article class="case-card portfolio-work">

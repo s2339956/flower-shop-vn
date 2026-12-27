@@ -406,7 +406,7 @@ function initAnalyticsConsent() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const { work: requestedWork, source } = consumeInquiryContext();
+  const { work, source } = consumeInquiryContext();
   initAnalyticsConsent();
   trackAnalyticsInteractions();
 
@@ -415,12 +415,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 行動版導覽：只切換 class 與 aria 狀態，避免改動既有連結結構。
   if (navToggle && nav) {
-    // aria-controls 讓螢幕閱讀器知道按鈕控制哪一個導覽區塊；root 頁面會提供固定 id，
-    // 這裡保留缺少 id 時的退路，避免舊頁面因增強腳本而失去導覽功能。
-    const navId = nav.id || "site-navigation";
-    nav.id = navId;
-    navToggle.setAttribute("aria-controls", navId);
-
     let lastFocusedElement = navToggle;
     const closeNav = (restoreFocus = false) => {
       nav.classList.remove("is-open");
@@ -464,28 +458,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // FAQ 展開：沿用 hidden 屬性，讓輔助工具與無樣式狀態都能正確理解內容。
-  document.querySelectorAll(".faq-item").forEach((item) => {
-    const button = item.querySelector(".faq-question");
-    const answer = item.querySelector(".faq-answer");
-
-    if (!button || !answer || button.tagName !== "BUTTON") return;
-
-    button.addEventListener("click", () => {
-      const expanded = button.getAttribute("aria-expanded") === "true";
-      button.setAttribute("aria-expanded", String(!expanded));
-      answer.hidden = expanded;
-      const icon = button.querySelector(".faq-icon");
-      if (icon) {
-        icon.textContent = expanded ? "+" : "−";
-      }
-    });
-  });
-
   const inquiryTemplate = document.querySelector("[data-inquiry-template]");
   const copyInquiry = document.querySelector("[data-copy-inquiry]");
   const copyStatus = document.querySelector("[data-copy-status]");
   const selectedWork = document.querySelector("[data-selected-work]");
+  // 改稿、補欄或再次複製後，先前的回覆不可覆蓋新提示或選取使用者正在輸入的文字。
+  let copyRequestId = 0;
 
   // 作品與初詢欄位只供客戶編輯、複製，不自動傳送。
   if (inquiryTemplate) {
@@ -505,6 +483,7 @@ document.addEventListener("DOMContentLoaded", () => {
       addDelivery.addEventListener("click", () => {
         const start = inquiryTemplate.value.length + 1;
         inquiryTemplate.value += `\n${delivery}`;
+        copyRequestId++;
         addDelivery.hidden = true;
         copyStatus.textContent = "已補上收件欄位，填好後請重新複製。";
         inquiryTemplate.focus();
@@ -520,7 +499,6 @@ document.addEventListener("DOMContentLoaded", () => {
         .replace(/^收件城市或區域：$/m, `收件城市或區域：${source.city || ""}`)
         .replace(/^送花用途：$/m, `送花用途：${source.purpose || ""}`);
     }
-    const work = requestedWork;
     const workCodes = (inquiryTemplate.dataset.workCodes || "").split(",").filter(Boolean);
     if (work && workCodes.includes(work)) {
       inquiryTemplate.value = inquiryTemplate.value.replace(
@@ -552,8 +530,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 詢價內容只在瀏覽器內複製，不會由網站收集或傳送。
   if (inquiryTemplate && copyInquiry && copyStatus) {
-    inquiryTemplate.addEventListener("input", () => { copyStatus.textContent = ""; });
+    inquiryTemplate.addEventListener("input", () => {
+      copyRequestId++;
+      copyStatus.textContent = "";
+    });
     copyInquiry.addEventListener("click", async () => {
+      const requestId = ++copyRequestId;
+      // 只在操作全程維持同一份同意時記錄，避免允許後補計或跨過撤回。
+      const copyPage = analyticsPage;
       try {
         if (navigator.clipboard?.writeText && window.isSecureContext) {
           await navigator.clipboard.writeText(inquiryTemplate.value);
@@ -562,9 +546,10 @@ document.addEventListener("DOMContentLoaded", () => {
           inquiryTemplate.select();
           if (!document.execCommand("copy")) throw new Error("瀏覽器拒絕複製");
         }
-        copyStatus.textContent = "已複製，請到 LINE 或 Zalo 貼上。";
-        if (analyticsPage?.pathname === "/contact/") sendAnalyticsEvent("inquiry_copy", {});
+        if (requestId === copyRequestId) copyStatus.textContent = "已複製，請到 LINE 或 Zalo 貼上。";
+        if (copyPage?.pathname === "/contact/" && copyPage === analyticsPage) sendAnalyticsEvent("inquiry_copy", {});
       } catch {
+        if (requestId !== copyRequestId) return;
         inquiryTemplate.focus();
         inquiryTemplate.select();
         copyStatus.textContent = "無法自動複製，請手動複製已選取的文字。";
@@ -584,8 +569,6 @@ document.addEventListener("DOMContentLoaded", () => {
       ".testimonial",
       ".faq-item",
       ".cta-band",
-      ".page-hero-copy",
-      ".image-card",
       ".info-panel",
       ".content-block",
       ".contact-card",
@@ -617,15 +600,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     revealTargets.forEach((target, index) => {
       // 作品深連結直接顯示，避免動畫位移改變瀏覽器已計算的錨點位置。
-      if (target.id && window.location.hash === `#${target.id}`) {
-        target.classList.add("is-revealed");
-        return;
-      }
+      if (target.id && window.location.hash === `#${target.id}`) return;
       target.classList.add("reveal-item");
-      target.style.transitionDelay = `${Math.min(index % 4, 3) * 90}ms`;
+      target.style.transitionDelay = `${(index % 4) * 90}ms`;
       revealObserver.observe(target);
     });
-  } else {
-    revealTargets.forEach((target) => target.classList.add("is-revealed"));
   }
 });

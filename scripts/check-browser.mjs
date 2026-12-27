@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { catalog, workCodes } from './site-components.mjs';
 const photoCount = catalog.flatMap(group => group.works.flatMap(work => work.photos)).length;
@@ -130,6 +130,34 @@ try {
   await page.keyboard.press('Escape');
   await page.unroute('**/images/gallery/2026/r040.webp');
   findings.push('放大圖片失敗提供原圖備援，複製拒絕提供正式作品網址');
+
+  // 控制剪貼簿完成時機，讓實際操作先換圖或改稿，避免依賴固定等待時間。
+  const startCopy = async (button, expected) => {
+    await page.evaluate(() => {
+      window.pendingCopy = null;
+      navigator.clipboard.writeText = text => new Promise((resolve, reject) => {
+        window.pendingCopy = { text, resolve, reject };
+      });
+    });
+    await button.click();
+    assert.equal(await page.evaluate(() => window.pendingCopy?.text), expected);
+  };
+  const finishCopy = result => page.evaluate(key => window.pendingCopy[key](), result);
+  await go('/gallery/');
+  const copyLink = dialog.getByRole('button', { name: '複製作品連結' });
+  const status = dialog.locator('[role="status"]');
+  await page.locator('#work-R045 > a').click();
+  await startCopy(copyLink, 'https://flower-shop-vn.com/gallery/R045/');
+  await dialog.getByRole('button', { name: '下一張' }).click();
+  assert.match(await dialog.locator('figcaption').innerText(), /R046/);
+  await finishCopy('resolve');
+  assert.equal(await status.textContent(), '', '換圖後不可顯示上一款的成功提示');
+  await startCopy(copyLink, 'https://flower-shop-vn.com/gallery/R046/');
+  await page.keyboard.press('Escape');
+  await page.locator('#work-R045 > a').click();
+  await finishCopy('reject');
+  assert.equal(await status.textContent(), '', '重開燈箱後不可提供上一款的手動複製網址');
+  await page.keyboard.press('Escape');
 
   // 以實際可見範圍驗證手機動線，避免只檢查元素存在卻仍要捲動。
   for (const [width, height] of [[375, 812], [390, 844]]) {
@@ -313,6 +341,21 @@ try {
   await go('/contact/?work=R040#inquiry');
   assert.ok((await page.locator('[data-inquiry-template]').inputValue()).includes('R040（https://flower-shop-vn.com/gallery/R040/）'));
   assert.ok((await page.locator('[data-selected-work]').innerText()).includes('R040'));
+  const copyButton = page.locator('[data-copy-inquiry]');
+  const draft = page.locator('[data-inquiry-template]');
+  const copyStatus = page.locator('[data-copy-status]');
+  await startCopy(copyButton, await draft.inputValue());
+  await draft.fill('更新詢價內容');
+  await finishCopy('resolve');
+  assert.equal(await copyStatus.textContent(), '', '編輯後不可顯示舊內容複製成功');
+  await startCopy(copyButton, '更新詢價內容');
+  await page.locator('[data-add-delivery]').click();
+  const caret = await draft.evaluate(e => e.selectionStart);
+  await finishCopy('reject');
+  assert.match(await copyStatus.textContent(), /重新複製/, '補欄後不可被舊失敗提示覆蓋');
+  assert.ok(await draft.evaluate((e, caret) => e === document.activeElement
+    && e.selectionStart === caret && e.selectionEnd === caret, caret), '補欄後保留地址輸入位置');
+  findings.push('延遲複製回覆不干擾換圖、燈箱重開、改稿及補欄');
   // 模擬瀏覽器拒絕剪貼簿，不寫入使用者剪貼簿或傳送詢價。
   await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
   await page.locator('[data-copy-inquiry]').click();

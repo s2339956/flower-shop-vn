@@ -15,11 +15,9 @@ class FakeElement {
     this.dataset = {};
     this.listeners = {};
     this.hidden = false;
-    this.style = {};
   }
 
   set innerHTML(value) {
-    this.html = value;
     this.allowButton = new FakeElement("button", this.document);
     this.denyButton = new FakeElement("button", this.document);
   }
@@ -167,6 +165,7 @@ function createEnvironment({
   if (clipboard !== "fallback") {
     navigator.clipboard = {
       async writeText() {
+        if (typeof clipboard === "function") return clipboard();
         if (clipboard === "failure") throw new Error("clipboard denied");
       },
     };
@@ -277,9 +276,6 @@ assert.equal(config[2].send_page_view, false, "GA 設定必須關閉自動 page_
 assert.equal(config[2].page_location, "https://flower-shop-vn.com/contact/", "config 必須固定 canonical page_location");
 assert.equal(config[2].page_referrer, "", "未知來源的 config 必須清空 referrer");
 assert.equal(config[2].ignore_referrer, true, "未知來源的 config 必須忽略原始 referrer");
-assert.equal(config[2].page_location, "https://flower-shop-vn.com/contact/", "GA config 必須固定 canonical page_location");
-assert.equal(config[2].page_referrer, "", "GA config 不得回退原始 referrer");
-assert.equal(config[2].ignore_referrer, true, "未知來源的 GA config 必須忽略原始 referrer");
 const pageView = eventCalls(main, "page_view")[0];
 assert.deepEqual(normalize(pageView[2]), {
   send_to: "G-W2RMKRVMKJ",
@@ -394,6 +390,21 @@ await banner.allowButton.click();
 assert.equal(main.document.head.children.length, 1, "再次允許不得重複載入標籤");
 assert.equal(eventCalls(main, "page_view").length, 1, "再次允許不得重複送 page_view");
 assert.doesNotMatch(JSON.stringify(main.window.dataLayer), /TOP_SECRET_SENTINEL|utm_campaign/, "query sentinel 不得進入 GA payload");
+
+// 完成前才同意，或撤回又重新同意，都不可補計先前開始的複製。
+for (const consent of [null, "granted"]) {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const page = createEnvironment({ consent, inquiry: true, clipboard: () => pending });
+  await page.start();
+  const copying = page.document.copyInquiry.click();
+  if (consent) await page.document.banner.denyButton.click();
+  await page.document.banner.allowButton.click();
+  finish();
+  await copying;
+  assert.equal(eventCalls(page, "inquiry_copy").length, 0, "同意生效前的複製不可跨期補計");
+  assert.match(page.document.copyStatus.textContent, /已複製/);
+}
 
 const copyFailure = createEnvironment({ consent: "granted", inquiry: true, clipboard: "failure" });
 await copyFailure.start();

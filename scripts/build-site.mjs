@@ -2,14 +2,14 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { siteHeader, placeConsent, normalizeCatalog, renderWorkPicks, responsiveImages, normalizeMetadata, workCodes, catalog, renderCatalog } from "./site-components.mjs";
+import {
+  siteUrl as SITE_URL, escape as escapeHtml, pageDates as PAGE_DATES, siteHeader, placeConsent,
+  normalizeCatalog, renderWorkPicks, responsiveImages, normalizeMetadata, workCodes, catalog, renderCatalog,
+} from "./site-components.mjs";
 
-const SITE_URL = "https://flower-shop-vn.com";
 const ROOT = process.cwd();
 const CONTENT_DIR = path.join(ROOT, "content", "blog");
 const SHOPEE_GUIDE_URL = "https://shopee.tw/product/3151001/29700986020/";
-// 日期由逐頁維護清單記錄，建置時間不會自動變成內容更新時間。
-const PAGE_DATES = JSON.parse(readFileSync(path.join(ROOT, "content/page-dates.json"), "utf8"));
 const WORK_SOCIAL_IMAGES = JSON.parse(readFileSync(path.join(ROOT, "content/work-social-images.json"), "utf8"));
 const workRoutes = workCodes.map(code => `/gallery/${code}/`);
 
@@ -106,18 +106,6 @@ function normalizeSiteShell(html, route) {
   );
 }
 
-function escapeHtml(value = "") {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function stripHtml(value = "") {
-  return String(value).replace(/<[^>]*>/g, "");
-}
-
 function absoluteUrl(url = "") {
   if (!url) return "";
   if (/^https?:\/\//.test(url)) return url;
@@ -186,7 +174,7 @@ function getImageDimensions(src = "") {
 }
 
 function parseFrontMatter(source) {
-  const match = source.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  const match = source.replaceAll("\r\n", "\n").match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!match) {
     throw new Error("Missing front matter block.");
   }
@@ -198,31 +186,30 @@ function parseFrontMatter(source) {
     if (separator === -1) continue;
     const key = line.slice(0, separator).trim();
     let value = line.slice(separator + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    if (value === "true") data[key] = true;
-    else if (value === "false") data[key] = false;
-    else data[key] = value;
+    // 建稿工具用 JSON 字串保留引號與反斜線，舊稿的純文字與單引號仍可讀取。
+    if (value.startsWith('"') && value.endsWith('"')) {
+      // 舊手寫稿可能含未跳脫的內層引號，沿用原來只去外框的讀法。
+      try { value = JSON.parse(value); } catch { value = value.slice(1, -1); }
+    } else if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1);
+    if (["draft", "hideCardImage"].includes(key) && /^(true|false)$/.test(value)) value = value === "true";
+    data[key] = value;
   }
 
   return { data, body: match[2].trim() };
 }
 
 function renderInline(markdown = "") {
+  // 下方取出的連結、圖片和文字已經過一次跳脫，重複處理會破壞查詢參數。
   let html = escapeHtml(markdown);
   html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_match, alt, src) => {
     const dimensions = getImageDimensions(src);
     const sizeAttributes = dimensions
       ? ` width="${dimensions.width}" height="${dimensions.height}"`
       : "";
-    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${sizeAttributes} loading="lazy" decoding="async">`;
+    return `<img src="${src}" alt="${alt}"${sizeAttributes} loading="lazy" decoding="async">`;
   });
   html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, text, href) => {
-    return `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
+    return `<a href="${href}">${text}</a>`;
   });
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   return html;
@@ -282,6 +269,8 @@ function renderMarkdown(markdown = "") {
       continue;
     }
 
+    // 清單後即使沒有空白行，也須先輸出清單，避免下一段跑到清單前面。
+    flushList();
     paragraph.push(trimmed);
   }
 
@@ -355,7 +344,6 @@ async function loadPosts() {
 
     posts.push({
       ...data,
-      body,
       bodyHtml: renderMarkdown(body),
       url: `/blog/${data.slug}/`,
       canonical: absoluteUrl(`/blog/${data.slug}/`),

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import worker, { videoLengths } from '../worker.mjs';
 
+// 防止部署路由漏接影片，即使直接呼叫 Worker 的單元測試仍會通過。
+const config = await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+const { assets } = JSON.parse(config.replace(/^\s*\/\/.*$/gm, ''));
+assert.deepEqual([...assets.run_worker_first].sort(), [...videoLengths.keys()].sort());
 for (const [path, length] of videoLengths) {
   assert.equal((await stat(new URL('..' + path, import.meta.url))).size, length, '正式影片大小改變時必須同步 fallback');
 }
@@ -63,7 +67,7 @@ for (const path of [pathname, '/videos/gallery/2026/r050-reference.mp4']) {
   assert.equal(await response.text(), '0123456789abcdefghij');
 }
 for (const [range, start, end] of [
-  ['bytes=2-8', 2, 8], ['bytes=12-', 12, 19], ['bytes=-5', 15, 19],
+  ['Bytes=0-1', 0, 1], ['BYTES=2-', 2, 19], ['bytes=2-8', 2, 8], ['bytes=12-', 12, 19], ['bytes=-5', 15, 19],
   ['bytes=0-0', 0, 0], ['bytes=0-99', 0, 19], ['bytes=-99', 0, 19],
 ]) {
   const response = await fetchVideo({ Range: range });
@@ -75,7 +79,15 @@ for (const [range, start, end] of [
   assert.equal(await response.text(), new TextDecoder().decode(bytes.subarray(start, end + 1)));
   if (end < 17) assert.ok(cancelled, '範圍讀取完成須取消剩餘來源');
 }
-for (const range of ['bytes=', 'bytes=-', 'bytes=-0', 'bytes=20-', 'bytes=9-2', 'bytes=0-1,4-5', 'items=0-1', 'bytes=abc-4', 'bytes=9007199254740992-', 'bytes=0-9007199254740992', 'bytes=-9007199254740992']) {
+// 未知單位必須忽略。只支援單段時，對多段請求也回傳整份影片。
+for (const range of ['items=0-1', 'bytes=0-1,4-5', 'Bytes=0-1, 4-5']) {
+  const response = await fetchVideo({ Range: range });
+  assert.equal(response.status, 200, range); preserved(response);
+  assert.equal(response.headers.get('content-range'), null);
+  assert.equal(response.headers.get('content-length'), '20');
+  assert.equal(await response.text(), '0123456789abcdefghij');
+}
+for (const range of ['bytes=', 'bytes=-', 'bytes=-0', 'bytes=20-', 'bytes=9-2', 'bytes=abc-4', 'bytes=9007199254740992-', 'bytes=0-9007199254740992', 'bytes=-9007199254740992']) {
   const response = await fetchVideo({ Range: range });
   assert.equal(response.status, 416, range); preserved(response);
   assert.equal(response.headers.get('content-range'), 'bytes */20');
@@ -92,6 +104,7 @@ for (const value of ['"other"', 'W/"video-v1"', 'Sat, 28 Nov 2026 00:00:00 GMT',
 for (const value of ['"video-v1"', assetHeaders['last-modified']]) {
   const response = await fetchVideo({ Range: 'bytes=1-2', 'If-Range': value });
   assert.equal(response.status, 206); assert.equal(await response.text(), '12');
+  assert.equal(received.headers.get('if-range'), null);
 }
 const head = await fetchVideo({ Range: 'bytes=1-2' }, 'HEAD');
 assert.equal(head.status, 200); preserved(head);

@@ -5,7 +5,7 @@ export const videoLengths = new Map([
 ]);
 
 function byteRange(value, length) {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(value);
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(value);
   if (!match || (!match[1] && !match[2]) || length === 0) return null;
   const first = match[1] ? Number(match[1]) : null;
   const last = match[2] ? Number(match[2]) : null;
@@ -74,7 +74,9 @@ export default {
     }
     const rangeValue = request.headers.get('range');
     const validator = request.headers.get('if-range');
-    if (!rangeValue || (validator && !matchesValidator(validator, headers))) {
+    // RFC 9110 §14：單位不分大小寫。未知單位與未支援的多段範圍沿用完整回應。
+    if (!rangeValue || !/^bytes=/i.test(rangeValue) || rangeValue.includes(',')
+        || (validator && !matchesValidator(validator, headers))) {
       return new Response(source.body, { status: 200, headers });
     }
     const range = byteRange(rangeValue, length);

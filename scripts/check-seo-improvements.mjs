@@ -2,16 +2,22 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { catalog, siteUrl, workCodes } from "./site-components.mjs";
 
-// 這份檢查只驗證本輪 SEO／GA4 產物，不把測試資料或後台收據放入網站。
+// 驗證發行內容、選款說明和結構化資料，不把測試資料放入網站。
 const sitemap = await readFile("sitemap.xml", "utf8");
-const routes = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]).pathname);
+const routes = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => {
+  const route = new URL(loc).pathname;
+  assert.equal(loc, siteUrl + route, '每一筆 Sitemap 網址都須使用本站 canonical');
+  return route;
+});
 const works = catalog.flatMap((group) => group.works);
 const guides = works.filter((work) => work.selectionGuide);
 const photos = works.flatMap((work) => work.photos);
 
-assert.equal(routes.length, 119, "Sitemap 應維持 119 個公開網址");
-assert.equal(works.length, 97, "作品 catalog 應維持 97 件作品");
-assert.equal(photos.length, 100, "作品照片數量應維持 100 張");
+// 以已驗收的 4085619 為下限，允許新增，並檢查已發布路徑和作品逐一留存。
+const published = Object.keys(JSON.parse(await readFile('content/page-dates.json', 'utf8')));
+assert.ok(routes.length >= 131 && works.length >= 109 && photos.length >= 113, '公開內容低於已驗收基準');
+assert.ok(published.every(route => routes.includes(route)), 'Sitemap 遺漏既有頁面');
+assert.ok(workCodes.every(code => routes.includes('/gallery/' + code + '/')), 'Sitemap 遺漏作品詳情');
 assert.equal(guides.length, 12, "代表作品應有 12 件選款內容");
 assert.equal(new Set(guides.map((work) => work.selectionGuide.intro)).size, guides.length, "選款說明不可整段複製");
 
@@ -51,25 +57,19 @@ for (const route of routes) {
     assert.match(html, /不接受配送日期當天才提出的新單/, `${route} 必須拒絕當天下單當天送`);
     assert.match(html, /轉帳付款/, `${route} 必須明示付款方式`);
     assert.match(html, /不接受花材替換/, `${route} 必須明示花材規則`);
-  }
-  if (route.startsWith("/gallery/") && route !== "/gallery/") {
     const workCode = route.split("/")[2];
-    if (guides.some((work) => work.id === workCode)) {
+    const guide = guides.find(work => work.id === workCode)?.selectionGuide;
+    if (guide) {
       assert.match(html, /data-selection-guide/, `${route} 缺少代表作品選款提示`);
-      const guide = guides.find((work) => work.id === workCode).selectionGuide;
       assert.ok(guide.related.every((code) => html.includes(`href="/gallery/${code}/"`)), `${route} 缺少相關作品內鏈`);
       assert.match(html, /不代表本款的售價/, `${route} 不得把總體起價當成本款售價`);
     }
   }
 
   const schemaBlocks = [...html.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)<\/script>/g)];
-  for (const block of schemaBlocks) {
-    const schema = JSON.parse(block[1]);
-    const nodes = schemaNodes(schema);
-    assert.equal(nodes.filter((node) => ["Product", "Offer", "AggregateRating", "Review"].includes(node["@type"])).length, 0, `${route} 不可捏造商品、評論或價格 schema`);
-  }
-
-  const faqNodes = schemaBlocks.flatMap((block) => schemaNodes(JSON.parse(block[1]))).filter((node) => node["@type"] === "FAQPage");
+  const nodes = schemaBlocks.flatMap(block => schemaNodes(JSON.parse(block[1])));
+  assert.equal(nodes.filter((node) => ["Product", "Offer", "AggregateRating", "Review"].includes(node["@type"])).length, 0, `${route} 不可捏造商品、評論或價格 schema`);
+  const faqNodes = nodes.filter(node => node["@type"] === "FAQPage");
   if (faqNodes.length) {
     const visibleQuestions = [...html.matchAll(/<summary[^>]*class="faq-question"[^>]*>[\s\S]*?<strong>([^<]+)<\/strong>/g)].map((match) => match[1].trim());
     const schemaQuestions = faqNodes.flatMap((node) => node.mainEntity || []).map((item) => item.name).filter(Boolean);
@@ -99,5 +99,4 @@ for (const route of [
 const policy = await readFile("ordering-policy/index.html", "utf8");
 assert.match(policy, /依法|法定/, "退款說明不可排除法定權利");
 assert.match(policy, /不接受[^。<]*(?:替換|更換)/, "須清楚說明不替換花材");
-assert.ok(routes.every((route) => sitemap.includes(`${siteUrl}${route}`)), "Sitemap 路徑必須完整且使用本站 canonical");
 console.log(`SEO改善檢查通過：${routes.length}頁、${works.length}作品、${photos.length}圖、${guides.length}件選款內容、版型shell與作品白名單一致。`);

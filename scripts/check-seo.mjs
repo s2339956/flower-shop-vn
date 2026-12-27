@@ -37,10 +37,13 @@ const pages = await findPages(ROOT);
 const titles = new Set();
 const descriptions = new Set();
 const canonicals = new Set();
+const pageDates = JSON.parse(await readFile('content/page-dates.json', 'utf8'));
 const internalLinks = new Set();
 
 // 共用服務導覽與兩個聯絡管道也要涵蓋 404 頁。
 function checkFooter(html, file) {
+  assert.equal((html.match(/<footer class="site-footer">/g) || []).length, 1, `${file} 必須恰好有一個共用 footer`);
+  assert.equal((html.match(/<nav class="floating-contact"/g) || []).length, 1, `${file} 必須恰好有一個快速聯絡導覽`);
   const footer = one(html, /<footer class="site-footer">([\s\S]*?)<\/footer>/g, "頁尾", file);
   assert.equal(footer.split('href="/services/opening-stand-vietnam/"').length - 1, 1, file + " 缺少開幕花架服務");
   for (const [host, label] of [["line.me", "LINE"], ["zalo.me", "Zalo"]]) {
@@ -82,8 +85,6 @@ for (const filePath of pages) {
   assert.equal((html.match(/<h1\b/g) || []).length, 1, `${relativePath} 必須恰好有一個 H1`);
   assert.match(html, /<meta name="robots" content="index,follow,max-image-preview:large">/, `${relativePath} 缺少索引設定`);
   assert.equal(twitterCard, "summary_large_image", `${relativePath} 的 Twitter Card 類型不正確`);
-  assert.equal((html.match(/<footer class="site-footer">/g) || []).length, 1, `${relativePath} 必須恰好有一個共用 footer`);
-  assert.equal((html.match(/<nav class="floating-contact"/g) || []).length, 1, `${relativePath} 必須恰好有一個快速聯絡導覽`);
   assert.match(html, new RegExp(`href="${SHOPEE_GUIDE_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), `${relativePath} 必須保留可見的 Shopee 指引連結`);
 
   // 每個站內 href 都必須指向實際存在的頁面或檔案，避免共用版面製造全站死鏈。
@@ -100,7 +101,12 @@ for (const filePath of pages) {
 
   const schemas = [...html.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/g)];
   assert.ok(schemas.length > 0, `${relativePath} 缺少 JSON-LD`);
-  for (const schema of schemas) JSON.parse(schema[1]);
+  for (const schema of schemas) {
+    const graph = JSON.parse(schema[1])['@graph'];
+    // 未另外覆寫日期的舊文章，應與頁面實際公布的更新日一致。
+    const post = graph?.find(node => node['@type'] === 'BlogPosting');
+    if (post) pageDates[routeFor(filePath)] ??= post.dateModified;
+  }
 
   assert.ok(!titles.has(title), `${relativePath} 的 title 與其他頁重複`);
   assert.ok(!descriptions.has(description), `${relativePath} 的 description 與其他頁重複`);
@@ -268,8 +274,12 @@ const gallery = await readFile(path.join(ROOT, "gallery/index.html"), "utf8");
 const workCodes = [...gallery.matchAll(/id="work-([A-Z]\d{3})"/g)].map((match) => match[1]);
 assert.equal(new Set(workCodes).size, workCodes.length, "作品編號不得重複");
 assert.ok(["R001", "M001", "M002", "M003", "M004"].every((code) => workCodes.includes(code)), "已公開的作品編號必須保留");
-const contactCodes = (await readFile(path.join(ROOT, "contact/index.html"), "utf8")).match(/data-work-codes="([^"]+)"/)[1].split(",");
-assert.deepEqual(new Set(contactCodes), new Set(workCodes), "作品編號與詢價清單必須一致");
+const contact = await readFile(path.join(ROOT, 'contact/index.html'), 'utf8');
+// body 控制分析、textarea 控制實際預填，兩份清單缺一不可。
+for (const tag of ['body', 'textarea']) {
+  const codes = one(contact, new RegExp('<' + tag + '\\b[^>]*\\sdata-work-codes="([^"]+)"', 'g'), tag + ' 作品清單', 'contact/index.html');
+  assert.deepEqual(codes.split(','), workCodes, tag + ' 作品清單必須與作品集一致');
+}
 const galleryImages = [...gallery.matchAll(/<img src="([^"]+)"/g)].map((match) => match[1]);
 assert.equal(new Set(galleryImages).size, galleryImages.length, "作品區相同圖片不得重複保存與展示");
 for (const code of workCodes) assert.ok(gallery.includes(`href="/contact/?work=${code}#inquiry"`), `${code} 缺少詢價入口`);
@@ -289,15 +299,13 @@ const openingBody = (await readFile("services/opening-stand-vietnam/index.html",
 for (const promise of ["5 個工作天", "前一天", "不接當日新單", "越南時間", "1,500 元起", "字牌", "轉帳"]) {
   assert.ok(openingBody.includes(promise), "開幕服務主文缺少 " + promise);
 }
-assert.ok((await readFile("contact/index.html", "utf8")).includes("LINE 與 Zalo 使用不同"), "聯絡頁須說明管道差異");
+assert.ok(contact.includes("LINE 與 Zalo 使用不同"), "聯絡頁須說明管道差異");
 assert.match(notFound, /<html lang="zh-Hant">/, "404 頁語系必須是 zh-Hant");
 assert.match(notFound, /<meta name="robots" content="noindex,follow">/, "404 頁必須設定 noindex,follow");
 assert.doesNotMatch(notFound, /<link rel="canonical"/, "404 頁不得宣告 canonical");
 assert.equal((notFound.match(/<h1\b/g) || []).length, 1, "404 頁必須恰好有一個 H1");
 assert.match(notFound, /href="\/"/, "404 頁必須能回到首頁");
 assert.match(notFound, /href="\/contact\/"/, "404 頁必須能前往聯絡頁");
-assert.equal((notFound.match(/<footer class="site-footer">/g) || []).length, 1, "404 頁必須有共用 footer");
-assert.equal((notFound.match(/<nav class="floating-contact"/g) || []).length, 1, "404 頁必須有快速聯絡導覽");
 
 // sitemap 必須完整覆蓋所有可索引頁，不能混入舊網域或不存在的頁面。
 const sitemap = await readFile(path.join(ROOT, "sitemap.xml"), "utf8");
@@ -305,11 +313,17 @@ const sitemapEntries = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match)
 const sitemapUrls = new Set(sitemapEntries);
 assert.equal(sitemapUrls.size, sitemapEntries.length, "sitemap 不得有重複 URL");
 assert.deepEqual(sitemapUrls, canonicals, "sitemap URL 必須與所有頁面的 canonical 完全一致");
-const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)];
-assert.equal(lastmods.length, sitemapEntries.length, "sitemap 每個 URL 都必須有一個 lastmod");
-for (const lastmod of lastmods) {
-  assert.match(lastmod[1], /^\d{4}-\d{2}-\d{2}$/, `sitemap lastmod 格式錯誤：${lastmod[1]}`);
-  assert.ok(lastmod[1] >= SEO_RELEASE_DATE, `sitemap lastmod 早於網域 SEO 發布日：${lastmod[1]}`);
+// 逐筆綁定網址與日期，全站總數相同仍可能有某頁缺少日期。
+const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)];
+assert.equal(entries.length, sitemapEntries.length);
+for (const [, entry] of entries) {
+  const url = one(entry, /<loc>([^<]+)<\/loc>/g, 'loc', 'sitemap.xml');
+  const date = one(entry, /<lastmod>([^<]+)<\/lastmod>/g, 'lastmod', url);
+  assert.match(date, /^\d{4}-\d{2}-\d{2}$/, url);
+  assert.ok(date >= SEO_RELEASE_DATE, url + ' 的 lastmod 早於網域 SEO 發布日');
+  const route = new URL(url).pathname;
+  const expected = pageDates[route] ?? (route.startsWith('/gallery/') ? pageDates['/gallery/'] : undefined);
+  assert.equal(date, expected, url + ' 的 lastmod 與來源日期不同');
 }
 
 const robots = await readFile(path.join(ROOT, "robots.txt"), "utf8");
@@ -318,17 +332,20 @@ assert.doesNotMatch(`${[...canonicals].join("\n")}\n${sitemap}\n${robots}`, /flo
 
 // Cloudflare Web Analytics 需同時允許載入 beacon 與送出分析請求。
 const headers = await readFile(path.join(ROOT, "_headers"), "utf8");
-assert.match(headers, /script-src[^\n]*https:\/\/static\.cloudflareinsights\.com/, "CSP script-src 必須允許 Cloudflare Web Analytics");
-assert.match(headers, /connect-src[^\n]*https:\/\/cloudflareinsights\.com/, "CSP connect-src 必須允許 Cloudflare Web Analytics");
-assert.match(headers, /script-src[^\n]*https:\/\/www\.googletagmanager\.com/, "CSP script-src 必須允許使用者同意後載入 GA4");
-assert.match(headers, /connect-src[^\n]*https:\/\/www\.google-analytics\.com/, "CSP connect-src 必須允許 GA4 分析請求");
-// Cloudflare 邊緣目前會插入動態 inline challenge script；未停用該功能前必須保留此例外。
-assert.match(headers, /script-src[^;\n]*'unsafe-inline'/, "CSP 必須允許 Cloudflare 邊緣插入的 inline challenge script");
+// 比對各指令中的完整來源，不能讓 connect-src 或同前綴主機代替 script-src。
+const csp = one(headers, /^\s*Content-Security-Policy:\s*([^\n]+)/gm, 'Content-Security-Policy', '_headers');
+const directives = csp.split(';').map(item => item.trim().split(/\s+/));
+for (const [name, ...required] of [
+  ['script-src', 'https://static.cloudflareinsights.com', 'https://www.googletagmanager.com', "'unsafe-inline'"],
+  ['connect-src', 'https://cloudflareinsights.com', 'https://www.google-analytics.com'],
+]) {
+  const sources = directives.find(tokens => tokens[0] === name);
+  for (const host of required) assert.ok(sources?.includes(host), name + ' 缺少 ' + host);
+}
 const assetsPolicy = headers.match(/\/assets\/\*([\s\S]*?)(?=\n\/|\s*$)/)?.[1] || "";
 assert.match(assetsPolicy, /Cache-Control: public, max-age=0, must-revalidate/, "未版本化的 CSS 與 JS 必須每次重新驗證");
 
 // 詢價模板採純前端複製，不收集或傳送顧客資料。
-const contact = await readFile(path.join(ROOT, "contact", "index.html"), "utf8");
 assert.match(contact, /data-copy-inquiry/, "聯絡頁必須提供一鍵複製詢價模板");
 assert.match(contact, /data-inquiry-template/, "聯絡頁必須提供可直接編輯的詢價資料欄位");
 

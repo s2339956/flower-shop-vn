@@ -187,13 +187,14 @@ try {
   await deniedPage.evaluate(() => document.addEventListener('click', event => {
     if (event.target.closest('a')) event.preventDefault();
   }, { capture: true }));
-  for (const href of [
+  const contactLinks = [
     'https://line.me/ti/p/s2339956',
     'https://zalo.me/0836058119',
     'mailto:s2339956@gmail.com',
     'tel:+886916316950',
     'https://shopee.tw/product/3151001/29700986020/',
-  ]) await deniedPage.locator('a[href="' + href + '"]').first().click();
+  ];
+  for (const href of contactLinks) await deniedPage.locator(`a[href="${href}"]`).first().click();
   await deniedPage.evaluate(value => {
     const links = [
       '/contact/?work=R045#inquiry',
@@ -259,13 +260,6 @@ try {
   await page.evaluate(() => document.addEventListener('click', event => {
     if (event.target.closest('a')) event.preventDefault();
   }, { capture: true }));
-  const contactLinks = [
-    'https://line.me/ti/p/s2339956',
-    'https://zalo.me/0836058119',
-    'mailto:s2339956@gmail.com',
-    'tel:+886916316950',
-    'https://shopee.tw/product/3151001/29700986020/',
-  ];
   for (const href of contactLinks) await page.locator(`a[href="${href}"]`).first().click();
   await page.evaluate(() => {
     const link = document.createElement('a');

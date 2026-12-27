@@ -16,7 +16,7 @@ node scripts/new-blog-post.mjs
 你也可以用非互動方式建立：
 
 ```bash
-node scripts/new-blog-post.mjs --title="越南情人節送花指南" --slug="vietnam-valentine-flower-guide" --category="節日送花"
+node scripts/new-blog-post.mjs --title="越南情人節送花指南" --slug="vietnam-valentine-flower-guide" --description="整理越南情人節送花前要確認的時間、地點與預算。" --category="節日送花" --heroAlt="粉色玫瑰花束"
 ```
 
 ## 手動新增方式

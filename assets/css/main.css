@@ -91,11 +91,6 @@ summary:focus-visible {
   cursor: pointer;
 }
 
-.work-angles summary:focus-visible {
-  outline: 3px solid var(--sage-deep);
-  outline-offset: 4px;
-}
-
 .work-angles a {
   display: block;
   margin-top: 0.75rem;
@@ -111,10 +106,6 @@ summary:focus-visible {
 
 main {
   display: block;
-}
-
-main > .section-tight:first-child {
-  padding-top: 9rem;
 }
 
 .container {
@@ -450,9 +441,7 @@ main > .section-tight:first-child {
   margin-bottom: 2.4rem;
 }
 
-.section-heading h1,
 .section-heading h2,
-.section-heading h3,
 .hero-copy h1,
 .page-hero-copy h1 {
   margin: 1rem 0 1.1rem;
@@ -477,8 +466,7 @@ main > .section-tight:first-child {
 
 .section-heading p,
 .hero-copy p,
-.page-hero-copy p,
-.lede {
+.page-hero-copy p {
   margin: 0;
   color: var(--muted);
   font-size: 1.08rem;
@@ -555,13 +543,6 @@ main > .section-tight:first-child {
   border-radius: 2.35rem;
   background: rgba(255, 255, 255, 0.52);
   box-shadow: var(--shadow);
-}
-
-.hero-photo picture,
-.gallery-card picture {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .hero-photo img {
@@ -911,7 +892,6 @@ main > .section-tight:first-child {
   transform: scale(1.035);
 }
 
-/* 作品分類與搜尋是漸進增強；無 JavaScript 時控制列由 hidden 保持隱藏，原生錨點仍可用。 */
 [data-gallery-controls] {
   display: grid;
   gap: 0.8rem;
@@ -920,15 +900,6 @@ main > .section-tight:first-child {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.62);
-}
-
-[data-gallery-controls][hidden] {
-  display: none;
-}
-
-/* hidden 必須優先於既有 button-row 的 display:flex，避免增強前後出現兩套分類。 */
-nav[aria-label="作品分類"][hidden] {
-  display: none;
 }
 
 .gallery-filters {
@@ -1018,15 +989,6 @@ nav[aria-label="作品分類"][hidden] {
   background: var(--brand-deep);
 }
 
-[data-gallery-controls] .button-row,
-[data-gallery-controls] .gallery-filter-row,
-[data-gallery-controls] [role="group"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-  margin: 0;
-}
-
 /* 分類列在手機橫向滑動，保留第一列作品的垂直空間。 */
 [data-gallery-controls] .gallery-filters {
   flex-wrap: nowrap;
@@ -1051,12 +1013,6 @@ nav[aria-label="作品分類"][hidden] {
   .portfolio-section .section-heading p {
     display: none;
   }
-}
-
-[data-gallery-controls] .button-row [data-gallery-filter],
-[data-gallery-controls] .gallery-filter-row [data-gallery-filter],
-[data-gallery-controls] [role="group"] [data-gallery-filter] {
-  width: fit-content;
 }
 
 [data-gallery-controls] [data-gallery-clear][hidden] {
@@ -1227,8 +1183,7 @@ body.gallery-dialog-open {
   min-height: 44px;
 }
 
-.case-card > a,
-.case-media-frame {
+.case-card > a {
   display: block;
   aspect-ratio: 4 / 5;
   overflow: hidden;
@@ -1402,10 +1357,6 @@ body.gallery-dialog-open {
   margin-top: 0;
 }
 
-.faq-answer[hidden] {
-  display: none;
-}
-
 .faq-item[open] .faq-icon {
   transform: rotate(45deg);
 }
@@ -1427,12 +1378,6 @@ body.gallery-dialog-open {
   transition:
     transform 520ms var(--ease-out),
     background 520ms var(--ease-out);
-}
-
-.faq-question[aria-expanded="true"] .faq-icon {
-  background: rgba(52, 83, 67, 0.12);
-  color: var(--sage-deep);
-  transform: rotate(180deg);
 }
 
 .table {
@@ -1966,10 +1911,6 @@ body > .analytics-consent {
     width: min(calc(100% - 2rem), var(--container));
   }
 
-  main > .section-tight:first-child {
-    padding-top: 7.5rem;
-  }
-
   .site-header {
     top: 0.85rem;
     width: calc(100% - 1.5rem);
@@ -1989,10 +1930,6 @@ body > .analytics-consent {
 
   .brand-text strong {
     font-size: 0.95rem;
-  }
-
-  .brand-text span {
-    font-size: 0.78rem;
   }
 
   .nav-toggle {
@@ -2033,7 +1970,6 @@ body > .analytics-consent {
 
   .nav-cta {
     margin-top: 0.5rem;
-    justify-content: center;
   }
 
   .hero {
@@ -2044,14 +1980,12 @@ body > .analytics-consent {
   .hero-grid,
   .page-hero-grid,
   .grid-2,
-  .grid-3,
   .grid-4,
   .gallery-grid,
   .process,
   .trust-strip,
   .contact-grid,
-  .article-grid,
-  .hero-metrics {
+  .article-grid {
     grid-template-columns: 1fr;
   }
 
@@ -2070,8 +2004,7 @@ body > .analytics-consent {
 
   .section-heading p,
   .hero-copy p,
-  .page-hero-copy p,
-  .lede {
+  .page-hero-copy p {
     font-size: 1rem;
     line-height: 1.85;
   }
@@ -2093,7 +2026,6 @@ body > .analytics-consent {
   }
 
   .hero-metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.55rem;
     margin-top: 1.35rem;
   }
@@ -2119,7 +2051,6 @@ body > .analytics-consent {
 
   /* 390px 左右仍保留雙欄作品瀏覽，讓訪客更快看到多款照片；文字與按鈕維持可讀尺寸。 */
   .case-gallery-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
   }
 
@@ -2141,7 +2072,6 @@ body > .analytics-consent {
 
   .hero-photo-side {
     top: 2.75rem;
-    left: 0;
     width: 52%;
     height: 14rem;
   }
@@ -2151,7 +2081,6 @@ body > .analytics-consent {
   }
 
   .hero-order-card {
-    right: 0;
     bottom: 0;
     width: 82%;
     padding: 1.25rem;
@@ -2353,8 +2282,6 @@ body > .analytics-consent {
 }
 
 .work-video video {
-  display: block;
-  width: 100%;
   height: auto;
   max-height: 32rem;
   object-fit: contain;

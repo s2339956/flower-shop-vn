@@ -24,14 +24,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const status = document.querySelector("[data-gallery-status]");
   const sectionIds = new Set(sections.map((section) => section.id));
 
-  // 篩選是 JavaScript 增強功能；只有腳本完成初始化後才顯示控制列，無 JS 時仍可用原生分類錨點。
   const enhancementReady = Boolean(controls && searchInput && filterButtons.length);
   if (enhancementReady) {
-    controls.removeAttribute("hidden");
     document.querySelector('[data-gallery-search]')?.removeAttribute('hidden');
-    // 控制列可用時收起原本的分類錨點，避免同一組操作重複出現；初始化失敗時不會執行這段。
-    const legacyCategoryNav = document.querySelector('nav.button-row[aria-label="作品分類"]');
-    if (legacyCategoryNav) legacyCategoryNav.hidden = true;
   }
 
   const cardItems = cards.map((card) => {
@@ -118,7 +113,6 @@ document.addEventListener("DOMContentLoaded", () => {
         // 舊作品錨點只呈現精確編號，避免同分類的其他作品混在畫面中。
         const visible = matchesSection && matchesSearch && (!activeWorkId || item.card.id === activeWorkId);
         item.card.hidden = !visible;
-        item.card.classList.toggle("is-selected-work", item.card.id === activeWorkId);
         if (visible) sectionVisibleCount += 1;
       });
 
@@ -311,6 +305,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let currentIndex = 0;
   let restoreFocusElement = null;
   let imageRequestId = 0;
+  // 換圖、重開或再次複製都會讓舊提示失效，圖片本身的下載仍可繼續。
+  let copyRequestId = 0;
 
   const getVisibleImages = () => cardItems
     .filter((item) => !item.card.hidden && !item.card.closest(".portfolio-section")?.hidden)
@@ -325,7 +321,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const requestId = ++imageRequestId;
     // 只有使用者開啟預覽時才設定大圖 src，避免首屏預載全部原圖。
     dialogImage.hidden = true;
-    dialogImage.classList.remove("is-error");
     figure.classList.remove("is-error");
     figure.classList.add("is-loading");
     originalLink.hidden = true;
@@ -338,6 +333,7 @@ document.addEventListener("DOMContentLoaded", () => {
       || `/contact/?work=${item.work}#inquiry`;
     previousButton.disabled = currentIndex === 0;
     nextButton.disabled = currentIndex === visibleImages.length - 1;
+    copyRequestId++;
     copyStatus.textContent = "";
 
     dialogImage.onload = () => {
@@ -357,11 +353,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (dialogImage.complete && dialogImage.naturalWidth > 0) dialogImage.onload();
   };
 
-  const openImage = (index, trigger) => {
+  const openImage = (item) => {
+    // 以點擊當下的同一份可見清單定位，未命中時保留原生連結。
     visibleImages = getVisibleImages();
-    if (!visibleImages.length) return false;
-    currentIndex = Math.max(0, Math.min(index, visibleImages.length - 1));
-    restoreFocusElement = trigger || document.activeElement;
+    currentIndex = visibleImages.indexOf(item);
+    if (currentIndex < 0) return false;
+    restoreFocusElement = item.anchor;
     renderImage();
     document.body.classList.add("gallery-dialog-open");
     try {
@@ -384,10 +381,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // 保留 Ctrl/Cmd/Shift/Alt、中鍵與鍵盤原生開新分頁／新視窗行為。
       if ((typeof event.button === "number" && event.button !== 0)
         || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const currentImages = getVisibleImages();
-      const index = currentImages.indexOf(item);
-      if (index < 0) return;
-      if (openImage(index, item.anchor)) event.preventDefault();
+      if (openImage(item)) event.preventDefault();
     });
   });
 
@@ -433,6 +427,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const item = visibleImages[currentIndex];
     if (!item) return;
     const link = getCanonicalWorkUrl(item.work);
+    const requestId = ++copyRequestId;
+    let message;
     try {
       if (window.isSecureContext && window.navigator?.clipboard?.writeText) {
         await window.navigator.clipboard.writeText(link);
@@ -454,9 +450,10 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         throw new Error("瀏覽器不支援複製");
       }
-      copyStatus.textContent = "已複製作品連結，可貼到訊息中。";
+      message = "已複製作品連結，可貼到訊息中。";
     } catch {
-      copyStatus.textContent = `無法自動複製，請手動複製此網址：${link}`;
+      message = `無法自動複製，請手動複製此網址：${link}`;
     }
+    if (dialog.open && requestId === copyRequestId) copyStatus.textContent = message;
   });
 });
